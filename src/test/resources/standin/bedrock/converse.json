@@ -1,0 +1,1 @@
+{"output":{"message":{"role":"assistant","content":[{"text":"Bonjour, je m'appelle Claude."}]}},"stopReason":"end_turn","usage":{"inputTokens":21,"outputTokens":12,"totalTokens":33},"metrics":{"latencyMs":561}}

@@ -1,0 +1,1 @@
+[{"model_id":"eleven_v4","name":"Eleven v4","can_do_text_to_speech":true,"can_do_voice_conversion":false,"maximum_text_length_per_request":10000},{"model_id":"eleven_multilingual_sts_v2","name":"Eleven Multilingual STS v2","can_do_text_to_speech":false,"can_do_voice_conversion":true},{"model_id":"eleven_flash_v2_5","name":"Eleven Flash v2.5","can_do_text_to_speech":true}]

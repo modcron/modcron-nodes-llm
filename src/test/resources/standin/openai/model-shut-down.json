@@ -1,0 +1,1 @@
+{"error":{"message":"The model `tts-1` has been deprecated and is no longer available. Learn more: https://platform.openai.com/docs/deprecations","type":"invalid_request_error","param":"model","code":"model_not_found"}}

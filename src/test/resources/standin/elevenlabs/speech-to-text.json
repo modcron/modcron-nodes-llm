@@ -1,0 +1,1 @@
+{"language_code":"eng","language_probability":0.98,"text":"Hello world!","words":[{"text":"Hello","start":0.0,"end":0.5,"type":"word","speaker_id":"speaker_1","logprob":-0.12},{"text":" ","start":0.5,"end":0.5,"type":"spacing"},{"text":"world!","start":0.5,"end":1.2,"type":"word","speaker_id":"speaker_1","logprob":-0.08}],"transcription_id":"tr_123","audio_duration_secs":1.3}
