@@ -36,7 +36,7 @@ public final class Sse {
   static final int COST = 3;
 
   /** The lease grows in steps of this. */
-  static final int STEP = 64 * 1024;
+  public static final int STEP = 64 * 1024;
 
   /**
    * A reader whose event buffers are counted in a working-memory lease (it grows with the largest
@@ -64,7 +64,7 @@ public final class Sse {
       } catch (com.modcron.node.Overloaded o) {
         throw new NodeError(
             "No working memory to read the provider's stream: "
-                + o.getMessage()
+                + HeldMemory.afterSent(o)
                 + " (the call reached the provider and was carried out, so it may have been charged)",
             o);
       }

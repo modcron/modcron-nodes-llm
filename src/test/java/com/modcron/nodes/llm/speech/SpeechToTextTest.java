@@ -216,7 +216,42 @@ class SpeechToTextTest {
       FakeService.Seen seen = s.fake.seen().getFirst();
       assertThat(seen.header("xi-api-key")).isEqualTo(Stand.KEY);
       assertThat(seen.text()).contains("name=\"model_id\"\r\n\r\nscribe_v3").contains("filename=\"hello.wav\"");
+      // without the raw answer, no word timestamps are asked for: the answer is the text
+      assertThat(seen.text()).contains("name=\"timestamps_granularity\"\r\n\r\nnone");
     }
+  }
+
+  @Test
+  void elevenLabsAsksForWordTimestampsOnlyWhenTheRawAnswerIsKept() {
+    s.fake.on("POST", "/v1/speech-to-text", r -> Stand.json("elevenlabs/speech-to-text.json"));
+    try (NodeHarness h = Stand.node(SpeechToText.class, s.elevenLabs(), Map.of("keepRaw", true)).start()) {
+      h.send(withAudio(h, "hello.wav", "audio/wav"));
+      h.next("out");
+      assertThat(s.fake.seen().getFirst().text()).contains("name=\"timestamps_granularity\"\r\n\r\nword");
+    }
+  }
+
+  @Test
+  void aRecordingWhoseTimestampedTranscriptCouldNotBeReadIsRefusedBeforeSending() {
+    // 4 MB could be 2000 s of speech: each word's timestamps could take 2 MB, 20 MB to read,
+    // more than the smallest server's 16 MiB
+    try (NodeHarness h =
+        Stand.node(SpeechToText.class, s.elevenLabs(), Map.of("keepRaw", true)).smallestServer().start()) {
+      h.send(withAudio(h, "long.mp3", "audio/mpeg", new byte[4_000_000]));
+      String w = h.nextError().error().what();
+      assertThat(w).startsWith("Nothing was sent").contains("Turn off 'Keep the raw answer'");
+      assertThat(s.fake.seen()).isEmpty();
+    }
+  }
+
+  @Test
+  void theAnswerHeldBeforeTheUploadCoversTheLargestTranscriptTheRecordingCanBring() {
+    // the bound: at 16 kbit/s a 24 MB recording is 12 000 s; 40 bytes a second of text
+    long bound = SpeechToText.answerBound(24_000_000, SpeechToText.TEXT_PER_SECOND);
+    assertThat(bound).isEqualTo(12_000L * 40 + 16 * 1024);
+    assertThat(SpeechToText.toRead(bound)).isLessThan(16L << 20); // fits the smallest server's share
+    assertThat(SpeechToText.toRead(SpeechToText.answerBound(24_000_000, SpeechToText.WORDS_PER_SECOND)))
+        .isGreaterThan(16L << 20); // timestamped: refused before sending there
   }
 
   @Test

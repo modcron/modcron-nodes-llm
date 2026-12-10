@@ -27,6 +27,9 @@ final class Unread {
    * when its answer came but could not be used.
    */
   static NodeError after(String service, Exception e) {
+    if (com.modcron.nodes.llm.provider.HeldMemory.noMemoryWords(e) != null) {
+      return of(service, e); // the answer came, and there was no memory to read it
+    }
     Throwable t = e;
     while (t != null) {
       if (t instanceof CallFailed f) {
@@ -40,6 +43,8 @@ final class Unread {
   /** The failure's words with the call said to be carried out. Never for an {@link Error}. */
   static NodeError of(String service, Exception e) {
     String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().strip();
+    // a send was made: never the advice to try again that the server's memory words carry
+    why = why.replace("Try again when they finish, or give", "Give").replaceAll("\\s*Try again[^.]*\\.", "").strip();
     if (why.contains("may or may not have been carried out") || why.contains("was carried out")) {
       return e instanceof NodeError n ? n : new NodeError(why, e);
     }

@@ -133,6 +133,36 @@ final class Calls {
     }
   }
 
+  /**
+   * The message with a result whose reply text was not kept (it went out on the stream): the
+   * model, stop reason and usage, and {@code note} in words; {@code content} is null.
+   */
+  static Message resultWithoutText(LlmCompletion.Config c, Message in, Reply reply, String note)
+      throws NodeError {
+    ObjectNode result = F.objectNode();
+    result.putNull("content");
+    result.put("textKept", false);
+    result.put("note", note);
+    result.put("model", reply.model());
+    result.put("stopReason", reply.stopReason());
+    ObjectNode usage = result.putObject("usage");
+    if (reply.inputTokens() != null) {
+      usage.put("inputTokens", reply.inputTokens());
+    }
+    if (reply.outputTokens() != null) {
+      usage.put("outputTokens", reply.outputTokens());
+    }
+    if (reply.inputTokens() != null && reply.outputTokens() != null) {
+      usage.put("totalTokens", reply.inputTokens() + reply.outputTokens());
+    }
+    String path = blank(c.resultPath()) ? "payload.reply" : c.resultPath();
+    try {
+      return Path.parse(path).write(in, result);
+    } catch (IllegalArgumentException e) {
+      throw new NodeError("Cannot write the reply: " + e.getMessage(), e);
+    }
+  }
+
   /** The message with the result written at the result path. */
   static Message result(LlmCompletion.Config c, Message in, Reply reply, JsonNode raw)
       throws NodeError {

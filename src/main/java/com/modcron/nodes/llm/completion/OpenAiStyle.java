@@ -125,8 +125,14 @@ final class OpenAiStyle implements Style {
   @Override
   public StreamReader streamReader() {
     return new StreamReader() {
-      final StringBuilder text = new StringBuilder();
-      final StringBuilder thinking = new StringBuilder();
+      final Collected text = new Collected();
+      final Collected thinking = new Collected();
+
+      @Override
+      public void stopCollecting() {
+        text.stop();
+        thinking.stop();
+      }
       String model;
       String finish;
       String refusal;

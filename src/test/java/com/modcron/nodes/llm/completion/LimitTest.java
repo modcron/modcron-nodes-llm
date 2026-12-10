@@ -19,4 +19,13 @@ class LimitTest {
     assertThat(r.output()).contains("answered");
     System.out.println(r.output());
   }
+
+  @Test
+  void aLongStreamedReplyEndsInAResultOrInWordsAt128Megabytes() throws Exception {
+    SmallHeap.Result r = SmallHeap.run(SmallHeap.HEAP, CHILD_LIMIT_SECONDS, LongReplyStreams.class);
+    assertThat(r.outOfMemory()).as(r.output()).isFalse();
+    assertThat(r.exitCode()).as(r.output()).isZero();
+    assertThat(r.output()).contains("long stream:").contains("long text reply:").contains("two long replies: 2 results");
+    System.out.println(r.output());
+  }
 }

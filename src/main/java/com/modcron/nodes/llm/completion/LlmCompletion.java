@@ -17,6 +17,7 @@ import com.modcron.node.Outputs;
 import com.modcron.node.Path;
 import com.modcron.node.Problem;
 import com.modcron.node.ProcessNode;
+import com.modcron.node.StreamInfo;
 import com.modcron.nodes.llm.provider.ApiStyle;
 import com.modcron.nodes.llm.provider.Endpoint;
 import com.modcron.nodes.llm.provider.HeldMemory;
@@ -37,6 +38,7 @@ import tools.jackson.databind.node.ObjectNode;
     category = "llm",
     icon = "sparkles",
     simulateSafe = false,
+    streamOutputs = {LlmCompletion.REPLY},
     description = Help.DESCRIPTION)
 public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
 
@@ -159,7 +161,30 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
               kind = FieldKind.NUMBER,
               defaultValue = "120",
               help = Help.TIME_LIMIT)
-          Integer timeoutSeconds) {}
+          Integer timeoutSeconds,
+      @Field(
+              label = "Answer as",
+              kind = FieldKind.SELECT,
+              options = {"message", "stream"},
+              defaultValue = "\"message\"",
+              help = Help.ANSWER_AS)
+          String answerAs,
+      @Field(
+              label = "Stream carries",
+              kind = FieldKind.SELECT,
+              options = {"text", "provider events"},
+              defaultValue = "\"text\"",
+              showWhen = "answerAs=stream",
+              help = Help.STREAM_CARRIES)
+          String streamCarries) {
+
+    boolean streamed() {
+      return "stream".equals(answerAs);
+    }
+  }
+
+  /** The stream output the reply goes out on, with Answer as: stream. */
+  static final String REPLY = "reply";
 
   static final JsonMapper JSON = JsonMapper.shared();
   private static final JsonNodeFactory F = JsonNodeFactory.instance;
@@ -184,9 +209,12 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
   /** One completion with these settings against this provider: also the old LLM node's work. */
   static Outputs complete(Config c, Message in, NodeHost<?> host, Endpoint endpoint) throws NodeError {
     int timeout = c.timeoutSeconds() == null ? 120 : Math.max(1, c.timeoutSeconds());
-    // The answer's memory is held from before the send, and the kit reads it from there without
-    // ever waiting: once a call is sent, its answer is read or refused at once.
-    try (HeldMemory answerMemory = new HeldMemory(host.memory());
+    if (c.streamed() && !replyWired(host)) {
+      throw new NodeError(NOT_WIRED + " (nothing was sent)");
+    }
+    // The answer's memory is held from before the send, and the kit reads it from there; more than
+    // that waits up to the time limit for room: a sent call's answer is not dropped for memory.
+    try (HeldMemory answerMemory = new HeldMemory(host.memory(), Duration.ofSeconds(timeout));
         ProviderClient client =
             ProviderClient.open(
                 host,
@@ -199,13 +227,18 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
       try (MemoryLease mediaLease = Media.collect(c, in, host, limit, media)) {
         Call call = Calls.build(c, in, media, client.endpoint().preset());
         Body body = new Body(media);
-        ObjectNode json = style.body(call, body, false);
+        ObjectNode json = style.body(call, body, c.streamed());
         Calls.merge(json, call.other());
         // The media's base64 is written while the request is sent, never held: only the JSON
         // around it is (as text and as bytes).
         String text = json.toString();
-        try (MemoryLease textLease = reserveBeforeSending(host, 3L * text.length(), timeout)) {
+        // it may wait for room only while it holds none (a node holding memory never waits for more)
+        try (MemoryLease textLease =
+            reserveBeforeSending(host, 3L * text.length(), mediaLease.bytes() == 0 ? timeout : 0)) {
           Body.Generated generated = body.generate(text);
+          if (c.streamed()) {
+            return openStream(c, in, host, client, style, call, generated, media, timeout);
+          }
           KitRequest request =
               client.post(style.path(call, false), generated.open(), generated.length(), "application/json");
           answerMemory.hold(ANSWER_ROOM); // "Nothing was sent" when there is no room
@@ -217,23 +250,93 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
               answer = a.json();
               reply = style.parse(answer);
             } catch (NodeError notRead) {
+              String memory = HeldMemory.noMemoryWords(notRead);
+              if (memory != null) {
+                throw noMemory(memory, notRead);
+              }
               throw new NodeError(notRead.getMessage() + AFTER_SENT, notRead);
             } catch (com.modcron.node.Overloaded o) {
-              throw new NodeError("No working memory to read the answer: " + o.getMessage() + AFTER_SENT, o);
+              throw noMemory(HeldMemory.afterSent(o), o);
             }
           }
-          Message out = in;
-          if (!Boolean.TRUE.equals(c.keepAttachments())) {
-            for (Call.Media m : media) {
-              if (in.attachments().containsKey(m.name())) {
-                out = out.withoutAttachment(m.name());
-              }
-            }
-          }
-          return Outputs.to("out", Calls.result(c, out, reply, answer));
+          return Outputs.to("out", Calls.result(c, afterSending(c, in, media), reply, answer));
         }
       }
     }
+  }
+
+  /** The message as it goes on: the attachments sent are taken off unless they are to be kept. */
+  static Message afterSending(Config c, Message in, List<Call.Media> media) {
+    Message out = in;
+    if (!Boolean.TRUE.equals(c.keepAttachments())) {
+      for (Call.Media m : media) {
+        if (in.attachments().containsKey(m.name())) {
+          out = out.withoutAttachment(m.name());
+        }
+      }
+    }
+    return out;
+  }
+
+  static final String NOT_WIRED =
+      "Answer as is stream but nothing is connected to the 'reply' stream output: connect it, or"
+          + " answer as message";
+
+  /**
+   * Answer as stream: the call is made here, so a refusal (a status outside 200 to 299) goes to the
+   * error output with nothing streamed; the answer is read by the stream's writer, which sends the
+   * result after the stream's end.
+   */
+  private static Outputs openStream(
+      Config c,
+      Message in,
+      NodeHost<?> host,
+      ProviderClient client,
+      Style style,
+      Call call,
+      Body.Generated generated,
+      List<Call.Media> media,
+      int timeout)
+      throws NodeError {
+    ApiStyle api = client.style();
+    boolean provider = "provider events".equals(c.streamCarries());
+    String events = api == ApiStyle.BEDROCK ? EventStream.TYPE : "text/event-stream";
+    com.modcron.nodes.llm.provider.StreamCall opened =
+        com.modcron.nodes.llm.provider.StreamCall.open(
+            host,
+            client,
+            style.path(call, true),
+            generated.open(),
+            generated.length(),
+            "application/json",
+            events,
+            Duration.ofSeconds(timeout));
+    StreamInfo info =
+        provider
+            ? new StreamInfo(null, events, -1)
+            : new StreamInfo(null, "text/plain; charset=utf-8", -1);
+    return Outputs.none()
+        .andStream(
+            REPLY,
+            in,
+            info,
+            new StreamedReply(
+                c,
+                afterSending(c, in, media),
+                api,
+                style,
+                opened,
+                provider ? StreamAnswer.Mode.PROVIDER : StreamAnswer.Mode.TEXT,
+                Duration.ofSeconds(timeout)));
+  }
+
+  /** Whether the 'reply' stream output is connected (one the host does not list counts as yes). */
+  static boolean replyWired(NodeHost<?> host) {
+    return host.streamOutputs().stream()
+        .filter(o -> o.name().equals(REPLY))
+        .findFirst()
+        .map(com.modcron.node.OutputInfo::wired)
+        .orElse(true);
   }
 
   /**
@@ -258,6 +361,10 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
     try {
       return client.send(request);
     } catch (com.modcron.kit.CallFailed f) {
+      String memory = HeldMemory.noMemoryWords(f);
+      if (memory != null) {
+        throw noMemory(memory, f);
+      }
       if (f.kind() == com.modcron.kit.CallFailed.Kind.TOO_LARGE
           || f.kind() == com.modcron.kit.CallFailed.Kind.NOT_JSON) {
         throw new NodeError(f.getMessage() + AFTER_SENT, f);
@@ -265,10 +372,18 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
       throw f;
     } catch (com.modcron.node.Overloaded o) {
       // the kit reserves for the answer once it is coming: the call was sent
-      throw new NodeError(
-          "No working memory to read the answer: " + o.getMessage() + AFTER_SENT,
-          o);
+      throw noMemory(HeldMemory.afterSent(o), o);
     }
+  }
+
+  /** What was done and paid for, when the answer came and there was no memory to read it. */
+  static NodeError noMemory(String serverWords, Throwable cause) {
+    return new NodeError(
+        "The provider answered, but its answer could not be read: no working memory for it ("
+            + serverWords
+            + ")"
+            + AFTER_SENT,
+        cause);
   }
 
   static long mediaLimit(Config c) {
@@ -290,6 +405,9 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
   @Override
   public List<Problem> validate(Config c, DraftView draft) {
     List<Problem> p = Checks.validate(c);
+    if (c.streamed() && !draft.outputWired(REPLY)) {
+      p.add(Problem.error("answerAs", NOT_WIRED + "."));
+    }
     long wm = draft.workingMemory();
     long limit = mediaLimit(c);
     if (wm > 0 && !Calls.blank(c.files()) && limit + ANSWER_ROOM > wm) {

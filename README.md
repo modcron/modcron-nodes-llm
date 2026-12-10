@@ -4,7 +4,7 @@ LLM and speech nodes for [Modcron](https://github.com/modcron), on one shared se
 (`llm-provider`):
 
 - **LLM Completion** (`llm-completion`): one call to a chat model of an OpenAI-compatible server, Anthropic,
-  Google Gemini or AWS Bedrock, answered as one message. LLM Completion replaces the standard nodes' LLM node;
+  Google Gemini or AWS Bedrock, answered as one message or streamed as it arrives. LLM Completion replaces the standard nodes' LLM node;
   flows saved with that node run unchanged once this plugin is installed (see "Upgrading from standard nodes
   before 0.5").
 - **Text to Speech** (`text-to-speech`), **Speech to Text** (`speech-to-text`) and **OpenAI Realtime Speech**
@@ -67,7 +67,23 @@ The sent attachments are left off the result unless *Keep sent attachments* is o
 may have reached the provider; an answer that came but cannot be read says the call was carried out and may have
 been charged. Before a call, "Nothing was sent: …" when the server has no working memory for it.
 
-**Streaming** (the text as it arrives, on a stream output) is not in this version.
+**Streaming.** With *Answer as* `stream`, the reply goes out on the `reply` stream output as it arrives, and the
+result follows on `out` once the stream has ended, as with `message`. *Stream carries* `text` (the reply's text,
+UTF-8) or `provider events` (the answer exactly as the provider sends it: server-sent events, or AWS's event
+stream for Bedrock). Connect `reply` when streaming: the draft check refuses it otherwise.
+
+- The call is made when the message is handled: a refusal (a status outside 200 to 299) goes to the error output
+  and nothing is streamed.
+- A stream that breaks off midway ends as failed, and the message goes to the error output saying the call may
+  have been charged. A reply that arrived whole but cannot be used (a refusal, a JSON reply that is not JSON) is
+  streamed, then goes to the error output in words.
+- The time limit bounds the start of the answer, then how long the provider may send nothing; a steady reply is
+  never cut by it. The reply's text is also kept for the result, up to 10 MB. A longer
+  reply, or one the server has no working memory to keep, is still streamed whole: the node stops keeping its
+  copy, and the result on `out` says in words that the text went out on `reply` and is not in the result. Only
+  when the server cannot give even the small buffer to read the stream is it ended, in words.
+  *Keep the raw answer* gives nothing when streaming.
+- Known limit: right after a deploy a stream may be refused in words if the next node hasn't started yet; nothing is sent.
 
 ## Upgrading from standard nodes before 0.5
 
@@ -93,14 +109,17 @@ LLM Completion against the same address.
 | Voices | OpenAI's built-in list | live list | live list |
 
 - **Text to Speech** puts the audio on the message as an attachment, or, with *Stream the audio*, sends it on the
-  `audio` stream output as it is made. Connect `audio` when streaming: the call is made when the message is
-  handled, and audio no stream takes is given up after 30 seconds.
+  `audio` stream output as it is made, the result following on `out` once the audio has ended. Connect `audio`
+  when streaming: the call is made when the message is handled.
 - **Speech to Text** writes the transcript of an audio attachment to the result path. The recording is dropped
-  from the message that goes on unless *Keep the audio* is on. Uploads are streamed from the attachment.
+  from the message that goes on unless *Keep the audio* is on. Uploads are streamed from the attachment. Before
+  the upload, the node sets aside the memory to read the longest transcript the recording could bring, so a
+  transcript is never lost once the recording is sent; if the server cannot give it, nothing is sent.
 - **OpenAI Realtime Speech** speaks text through OpenAI's Realtime API, one WebSocket session per message. A
   voice model is not a reader: it usually says the text as written, but may change, add or leave out words. The
   node compares OpenAI's transcript with the text and writes `match` (1: every word) and the differences;
-  *Refuse below match* sends weaker speech to the error output.
+  *Refuse below match* sends weaker speech to the error output. With *Stream the audio*, the speech goes out
+  on the `audio` stream output as it is spoken and is not held; the result, with the match, follows on `out`.
 - **OpenAI's text-to-speech models** (tts-1, tts-1-hd, gpt-4o-mini-tts) shut down on 6 January 2027; whisper-1
   and the gpt-4o transcribe models on 26 February 2027 (use gpt-transcribe). After that, OpenAI's refusal is said
   in plain words with where to go instead. Compatible servers are not affected.
@@ -120,6 +139,7 @@ LLM Completion against the same address.
   keeps only a description of the removed attachment.
 - Large messages share the server's inbox budget (25 MiB on a 128 MB server): a 24 MB recording and 20 MiB of
   speech may not fit together there, and the second is then refused in words.
+- Streamed speech: right after a deploy a stream may be refused in words if the next node hasn't started yet; nothing is sent.
 - Not yet tried against the real services: the tests run against stand-ins with the providers' documented
   answer shapes.
 

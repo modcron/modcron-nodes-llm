@@ -48,10 +48,22 @@ class StreamedSpeechTest {
   public static class Say implements TriggerNode<Say.Config> {
     public record Config(@Field String note) {}
 
+    /** Released once the deploy is done (see the completion tests' rig for why). */
+    static volatile java.util.concurrent.CountDownLatch GO = new java.util.concurrent.CountDownLatch(1);
+
     @Override
     public void start(TriggerHost<Config> host) {
+      java.util.concurrent.CountDownLatch go = GO;
       Thread.ofVirtual()
-          .start(() -> host.emit("out", host.newMessage(host.json().objectNode().put("text", "Hello"))));
+          .start(
+              () -> {
+                try {
+                  if (!go.await(60, java.util.concurrent.TimeUnit.SECONDS)) return;
+                } catch (InterruptedException stopped) {
+                  return;
+                }
+                host.emit("out", host.newMessage(host.json().objectNode().put("text", "Hello")));
+              });
     }
   }
 
@@ -122,9 +134,18 @@ class StreamedSpeechTest {
   /** Runs Say -> Text to Speech (streaming) with 'audio' streamed to Collect; what arrived. */
   List<SmallServer.Arrived> run(LlmProvider p, Map<String, Object> config, int expect, boolean connectAudio)
       throws Exception {
+    return run("text-to-speech", p, config, expect, connectAudio);
+  }
+
+  /** As above with the speaking node of this type. */
+  List<SmallServer.Arrived> run(
+      String type, LlmProvider p, Map<String, Object> config, int expect, boolean connectAudio)
+      throws Exception {
     Catch.ARRIVED.clear();
+    Say.GO = new java.util.concurrent.CountDownLatch(1);
     try (SmallServer server =
-        SmallServer.start(TextToSpeech.class, LlmProvider.class, Say.class, Collect.class, Catch.class)) {
+        SmallServer.start(
+            TextToSpeech.class, RealtimeSpeech.class, LlmProvider.class, Say.class, Collect.class, Catch.class)) {
       server.service("p", p);
       server.deploy(); // the services, and the kit's empty flow
       java.util.HashMap<String, Object> c = new java.util.HashMap<>(config);
@@ -132,7 +153,7 @@ class StreamedSpeechTest {
       c.put("stream", true);
       var nodes = List.of(
           node("say", "speech-test-say", Map.of()),
-          node("tts", "text-to-speech", c),
+          node("tts", type, c),
           node("collect", "speech-test-collect", Map.of()),
           node("catch", "speech-test-catch", Map.of()));
       var wires = List.of(
@@ -158,6 +179,7 @@ class StreamedSpeechTest {
         refused = e.problems().toString();
         return List.of();
       }
+      Say.GO.countDown();
       long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
       while (Catch.ARRIVED.size() < expect && System.nanoTime() < end) {
         Thread.sleep(20);
@@ -205,6 +227,11 @@ class StreamedSpeechTest {
     JsonNode result =
         arrived.stream().map(SmallServer.Arrived::payload).filter(p -> p.has("speech")).findFirst().orElseThrow();
     assertThat(result.path("speech").path("streamed").asBoolean()).isTrue();
+    assertThat(result.path("speech").path("bytes").asLong()).isEqualTo(300_000); // as streamed
+    int ended = indexOfEnded(arrived);
+    assertThat(ended).as(arrived.toString()).isNotNegative();
+    assertThat(arrived.indexOf(arrived.stream().filter(a -> a.payload().has("speech")).findFirst().orElseThrow()))
+        .isGreaterThan(ended); // the result follows the end of the audio
     assertThat(arrived.stream().filter(a -> a.payload().has("speech")).findFirst().orElseThrow().attachments())
         .isEmpty();
     assertThat(Stand.body(s.fake.seen().getFirst()).path("input").asString()).isEqualTo("Hello");
@@ -325,6 +352,75 @@ class StreamedSpeechTest {
           .contains("the audio so far was 3 KB");
     } finally {
       server.stop(0);
+    }
+  }
+
+  static int indexOfEnded(List<SmallServer.Arrived> arrived) {
+    for (int i = 0; i < arrived.size(); i++) {
+      JsonNode p = arrived.get(i).payload();
+      if (p.has("status") && p.has("durationMs")) return i;
+    }
+    return -1;
+  }
+
+  // ---------------------------------------------------------------- OpenAI Realtime, streamed
+
+  @org.junit.jupiter.api.Test
+  void realtimeStreamsTheAudioWithAnOpenWavHeaderAndTheResultWithTheMatchFollows() throws Exception {
+    try (StandInSocket socket = new StandInSocket()) {
+      socket.script =
+          m -> m.contains("\"response.create\"")
+              ? StandInSocket.Reply.of(RealtimeSpeechTest.SPEAK)
+              : StandInSocket.Reply.none();
+      LlmProvider p = new LlmProvider("openai", null, socket.base(), Stand.KEY, null, null, null, null, null);
+      List<SmallServer.Arrived> arrived = run("openai-realtime-speech", p, Map.of(), 3, true);
+      JsonNode c = collected(arrived);
+      byte[] all = Base64.getDecoder().decode(c.path("base64").asString());
+      assertThat(all).hasSize(44 + RealtimeSpeechTest.PCM.length);
+      assertThat(new String(all, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("RIFF");
+      assertThat(java.util.Arrays.copyOfRange(all, 44, all.length)).isEqualTo(RealtimeSpeechTest.PCM);
+      assertThat(c.path("type").asString()).isEqualTo("audio/wav");
+      JsonNode r =
+          arrived.stream().map(SmallServer.Arrived::payload).filter(x -> x.has("speech")).findFirst().orElseThrow()
+              .path("speech");
+      assertThat(r.path("streamed").asBoolean()).isTrue();
+      assertThat(r.path("transcript").asString()).isEqualTo("Hello there, general Kenobi.");
+      assertThat(r.path("bytes").asLong()).isEqualTo(44 + RealtimeSpeechTest.PCM.length);
+      assertThat(r.path("usage").path("total_tokens").asInt()).isEqualTo(95);
+      assertThat(arrived.stream().map(SmallServer.Arrived::payload).filter(x -> x.has("speech")).findFirst()
+              .map(x -> arrived.stream().map(SmallServer.Arrived::payload).toList().indexOf(x)).orElseThrow())
+          .isGreaterThan(indexOfEnded(arrived));
+      assertThat(socket.received.stream().filter(m -> m.contains("response.create"))).hasSize(1);
+    }
+  }
+
+  @org.junit.jupiter.api.Test
+  void realtimeStreamedBelowTheMatchGoesToTheErrorOutputAfterTheAudio() throws Exception {
+    try (StandInSocket socket = new StandInSocket()) {
+      socket.script =
+          m -> m.contains("\"response.create\"")
+              ? StandInSocket.Reply.of(RealtimeSpeechTest.SPEAK)
+              : StandInSocket.Reply.none();
+      LlmProvider p = new LlmProvider("openai", null, socket.base(), Stand.KEY, null, null, null, null, null);
+      // Say sends "Hello"; the voice said "Hello there, general Kenobi."
+      List<SmallServer.Arrived> arrived =
+          run("openai-realtime-speech", p, Map.of("minimumMatch", 0.9, "format", "pcm"), 3, true);
+      assertThat(collected(arrived).path("collected").asInt()).isEqualTo(RealtimeSpeechTest.PCM.length);
+      String refused =
+          arrived.stream().map(SmallServer.Arrived::payload).filter(x -> x.has("refused")).findFirst()
+              .orElseThrow(() -> new AssertionError(arrived.toString()))
+              .path("refused").asString();
+      assertThat(refused).contains("matches the text only").contains("The audio was streamed, so it may have been charged");
+    }
+  }
+
+  @org.junit.jupiter.api.Test
+  void realtimeStreamingWithNothingOnAudioIsRefusedAtTheDraftCheck() throws Exception {
+    try (StandInSocket socket = new StandInSocket()) {
+      LlmProvider p = new LlmProvider("openai", null, socket.base(), Stand.KEY, null, null, null, null, null);
+      assertThat(run("openai-realtime-speech", p, Map.of(), 0, false)).isEmpty();
+      assertThat(refused).contains("nothing is connected to the 'audio' stream output");
+      assertThat(socket.received).isEmpty();
     }
   }
 }

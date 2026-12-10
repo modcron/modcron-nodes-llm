@@ -25,6 +25,15 @@ class LimitTest {
   }
 
   @Test
+  void aLongStreamOfGeminiSpeechPassesWholeOnA128MbHeap() throws Exception {
+    SmallHeap.Result r = SmallHeap.run(SmallHeap.HEAP, CHILD_LIMIT_SECONDS, LongSpeechStream.class);
+    System.out.println(r.output());
+    assertThat(r.outOfMemory()).as(r.output()).isFalse();
+    assertThat(r.exitCode()).as(r.output()).isZero();
+    assertThat(r.output()).contains("long speech:");
+  }
+
+  @Test
   void twoRealtimeSessionsOf110SecondsAtOnceOnA128MbHeap() throws Exception {
     SmallHeap.Result r = SmallHeap.run(SmallHeap.HEAP, CHILD_LIMIT_SECONDS, RealtimeTwoAtTheLimit.class);
     System.out.println(r.output());

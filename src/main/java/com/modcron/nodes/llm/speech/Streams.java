@@ -38,7 +38,9 @@ final class Streams {
   static AudioStream copying(StreamCall call) {
     return new AudioStream() {
       @Override
-      public void writeTo(OutputStream out, Duration idle) throws Exception {
+      public void writeTo(OutputStream out, Duration idle, com.modcron.node.NodeMemory memory)
+          throws Exception {
+        // one 64 KiB buffer, the stream's own: small enough to leave uncounted
         try (InputStream in = call.body(idle)) {
           copy(in, out);
         }

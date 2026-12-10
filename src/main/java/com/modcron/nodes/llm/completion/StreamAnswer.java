@@ -16,8 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Reads a streamed answer as it arrives: writes it to the node's stream output (the text deltas,
  * or the bytes as the provider sent them) and puts the whole reply together for the final message.
- * The reply's text is held under a working-memory lease that grows with it, up to {@link
- * LlmCompletion#ANSWER_CAP}; more is an error in words.
+ * The reply's text is held under a working-memory lease that grows with it (never waiting), up to
+ * {@link LlmCompletion#ANSWER_CAP}. Past that, or with no room to grow, the text is no
+ * longer held: it has gone out on the stream, and the result says so.
  */
 final class StreamAnswer {
   private StreamAnswer() {}
@@ -35,24 +36,47 @@ final class StreamAnswer {
   /** Grows the lease in steps of this, as the reply's text grows. */
   static final int STEP = 64 * 1024;
 
-  /**
-   * Reads the answer to its end.
-   *
-   * @param out the stream output; a write throws once the readers are gone, which ends the read and
-   *     (as the caller closes the upstream) cuts the provider's answer
-   */
+  /** What was read: the reply, and whether its text was collected whole for the result. */
+  record Pumped(Reply reply, boolean collected, String whyNot) {}
+
+  /** Why a reply's text is not in the result. */
+  static final String NO_ROOM = "the server's working memory was short";
+
+  static final String TOO_LONG = "it is longer than the 10 MB of text a result keeps";
+
+  /** As {@link #pump(ApiStyle, Style, InputStream, OutputStream, Mode, MemoryLease, MemoryLease)}, one lease. */
   static Reply pump(
       ApiStyle api, Style style, InputStream upstream, OutputStream out, Mode mode, MemoryLease lease)
       throws NodeError, IOException {
+    return pump(api, style, upstream, out, mode, lease, lease).reply();
+  }
+
+  /**
+   * Reads the answer to its end, writing it out as it comes.
+   *
+   * @param out the stream output; a write throws once the readers are gone, which ends the read and
+   *     (as the caller closes the upstream) cuts the provider's answer
+   * @param buffers counts the event in hand; no room for one is an error in words
+   * @param text counts the reply's text held for the result; it never waits: with no room to
+   *     grow, the text stops being collected (it has gone out on the stream) and the read goes on
+   */
+  static Pumped pump(
+      ApiStyle api,
+      Style style,
+      InputStream upstream,
+      OutputStream out,
+      Mode mode,
+      MemoryLease buffers,
+      MemoryLease text)
+      throws NodeError, IOException {
     Style.StreamReader reader = style.streamReader();
-    MemoryLease buffers = lease; // the event in hand is counted with the reply's text
     InputStream in = mode == Mode.PROVIDER ? new Tee(upstream, out) : upstream;
-    long[] held = {0, lease.bytes()};
+    Collecting c = new Collecting(reader, text, buffers);
     if (api == ApiStyle.BEDROCK) {
       EventStream events = new EventStream(in, buffers);
       for (EventStream.Event e = events.next(); e != null; e = events.next()) {
         JsonNode data = e.payload().length == 0 ? JSON.createObjectNode() : parse(e.payload());
-        deliver(reader.event(e.type(), data), out, mode, held, lease);
+        deliver(reader.event(e.type(), data), out, mode, c);
       }
     } else {
       new Sse(in, buffers)
@@ -61,31 +85,77 @@ final class StreamAnswer {
                 if (data.equals("[DONE]")) {
                   return false; // OpenAI's end
                 }
-                deliver(reader.event(name, parse(data.getBytes(StandardCharsets.UTF_8))), out, mode, held, lease);
+                deliver(reader.event(name, parse(data.getBytes(StandardCharsets.UTF_8))), out, mode, c);
                 return true;
               });
       if (mode == Mode.PROVIDER) {
         ((Tee) in).drain(); // what came after [DONE] is passed on too
       }
     }
-    return reader.end();
+    return new Pumped(reader.end(), c.collecting, c.why);
   }
 
-  private static void deliver(
-      String piece, OutputStream out, Mode mode, long[] held, MemoryLease lease)
+  /** The reply's text as held for the result, and whether it still is. */
+  private static final class Collecting {
+    final Style.StreamReader reader;
+    final MemoryLease lease;
+    final MemoryLease buffers;
+    long held; // the reply's text, as held (two bytes a character)
+    long covered;
+    long length; // the reply's text, in characters, whether held or not
+    boolean collecting = true;
+
+    Collecting(Style.StreamReader reader, MemoryLease lease, MemoryLease buffers) {
+      this.reader = reader;
+      this.lease = lease;
+      this.buffers = buffers;
+      this.covered = lease.bytes();
+    }
+
+    /** Why the text is not kept, or null while it is. */
+    String why;
+
+    void add(int chars) {
+      length += chars;
+      if (!collecting) {
+        return;
+      }
+      if (length > LlmCompletion.ANSWER_CAP) {
+        stop(TOO_LONG);
+        return;
+      }
+      held += 2L * chars;
+      if (held > covered) {
+        long more = Math.max(STEP, held - covered);
+        try {
+          lease.grow(more); // at once: it holds memory, so it never waits for more
+          covered += more;
+        } catch (com.modcron.node.Overloaded noRoom) {
+          stop(NO_ROOM);
+        }
+      }
+    }
+
+    /**
+     * Stops keeping the text (it has gone out on the stream) and gives its memory back now, so
+     * the read buffers and other nodes have it.
+     */
+    void stop(String reason) {
+      collecting = false;
+      why = reason;
+      reader.stopCollecting();
+      if (lease != buffers) {
+        lease.close();
+      }
+    }
+  }
+
+  private static void deliver(String piece, OutputStream out, Mode mode, Collecting c)
       throws NodeError, IOException {
     if (piece.isEmpty()) {
       return;
     }
-    held[0] += 2L * piece.length(); // the reply's text, as held
-    if (held[0] > 2 * LlmCompletion.ANSWER_CAP) {
-      throw new NodeError("The reply is longer than 10 MB of text; the stream was ended");
-    }
-    if (held[0] > held[1]) {
-      long more = Math.max(STEP, held[0] - held[1]);
-      lease.grow(more);
-      held[1] += more;
-    }
+    c.add(piece.length());
     if (mode == Mode.TEXT) {
       out.write(piece.getBytes(StandardCharsets.UTF_8));
       out.flush();

@@ -321,7 +321,7 @@ class LlmCompletionTest {
   }
 
   @Test
-  void anAnswerWithNoRoomAfterTheSendIsRefusedAtOnceSayingItWasCarriedOut() {
+  void anAnswerLargerThanTheShareIsReadAloneOnceSentNeverDropped() {
     String big = "x".repeat(3 * 1024 * 1024);
     fake.on("POST", "/v1/chat/completions", s -> Answer.json(
         "{\"model\":\"m\",\"choices\":[{\"message\":{\"content\":\"" + big + "\"},\"finish_reason\":\"stop\"}]}"));
@@ -338,8 +338,8 @@ class LlmCompletionTest {
             .workMemory(2L * 1024 * 1024)
             .start()) {
       h.send("{}");
-      assertThat(h.nextError().error().what())
-          .contains("the call reached the provider and was carried out, so it may have been charged");
+      // 3 MiB of reply, about 30 MiB to read, on a 2 MiB share: given alone, as nothing else holds
+      assertThat(h.next("out").payload().path("reply").path("content").asString()).hasSize(big.length());
     }
     assertThat((System.nanoTime() - start) / 1_000_000_000L).isLessThan(20);
     assertThat(fake.seen()).hasSize(1);

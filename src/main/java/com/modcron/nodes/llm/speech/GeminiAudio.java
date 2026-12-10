@@ -80,7 +80,7 @@ final class GeminiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
       throw new NodeError("Gemini's answer holds no audio: is '" + plan.model() + "' a TTS model?");
     }
     byte[] audio = OpenAiAudio.decode(data);
-    return Attach.bytes(audio, ask.fileName(), Audio.contentType(ask.format()), host);
+    return Attach.bytes(audio, ask.fileName(), Audio.contentType(ask.format()), host, ask.timeout());
   }
 
   /**
@@ -98,16 +98,18 @@ final class GeminiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
     boolean wav = ask.format().equals(Audio.WAV);
     return new AudioStream() {
       @Override
-      public void writeTo(OutputStream out, java.time.Duration idle) throws Exception {
-        // Uncounted: a lease taken in a stream writer would be given back under it by the
-        // worker's next message. The buffers are bounded by Sse's largest event.
-        try (InputStream in = call.body(idle)) {
+      public void writeTo(OutputStream out, java.time.Duration idle, com.modcron.node.NodeMemory memory)
+          throws Exception {
+        // The event buffers are counted in the writer's own memory, which is its until it ends.
+        try (com.modcron.node.MemoryLease lease =
+                com.modcron.nodes.llm.provider.WaitingMemory.lease(memory.reserve(Sse.STEP, idle), idle.dividedBy(2), memory);
+            InputStream in = call.body(idle)) {
           if (wav) {
             byte[] header = new byte[44];
             RealtimeSpeech.wavHeader(header, 0xFFFFFFFFL - 36, 24000);
             out.write(header);
           }
-          new Sse(in)
+          new Sse(in, lease)
               .read(
                   (event, data) -> {
                     JsonNode ev;

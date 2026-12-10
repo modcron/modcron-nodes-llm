@@ -13,6 +13,9 @@ import com.modcron.node.NodeError;
 import com.modcron.node.NodeHost;
 import com.modcron.node.NodeType;
 import com.modcron.node.Outputs;
+import com.modcron.node.ResultWriter;
+import com.modcron.node.StreamInfo;
+import com.modcron.node.WriterContext;
 import com.modcron.node.Path;
 import com.modcron.node.ProcessNode;
 import com.modcron.node.Problem;
@@ -47,6 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
     category = "llm",
     icon = "waveform",
     simulateSafe = true,
+    streamOutputs = {"audio"},
     description =
         "Speaks text through OpenAI's Realtime API (gpt-realtime-2.1-mini by default), the"
             + " replacement OpenAI names for its text-to-speech models, which shut down on"
@@ -59,7 +63,9 @@ import tools.jackson.databind.node.ObjectNode;
             + " first differences to the result; with 'Refuse below match' set, a message whose"
             + " speech matches less goes to the error output in words. The result (at the result"
             + " path): transcript, match, differences, model, voice, format, attachment, bytes,"
-            + " seconds and usage. Audio is counted in working memory as it arrives and capped by"
+            + " seconds and usage. With 'Stream the audio' on, the audio goes out on the 'audio'"
+            + " stream output as it is spoken instead, and the result follows on 'out' when it has"
+            + " ended. Audio is counted in working memory as it arrives and capped by"
             + " 'Longest speech'. Once the request has gone it is never sent again: a session lost"
             + " midway is an error that says it may or may not have been carried out. When"
             + " simulated nothing is sent."
@@ -168,6 +174,19 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
               help = SpeechHelp.RESULT_PATH)
           String resultPath,
       @Field(
+              label = "Stream the audio",
+              kind = FieldKind.BOOLEAN,
+              defaultValue = "false",
+              help =
+                  "Send the audio out on the 'audio' stream output as it is spoken (wav with an"
+                      + " open length, or the raw format), instead of as an attachment once it is all"
+                      + " there; it is not held, so Longest speech then only caps its length. The"
+                      + " result (with the match) goes on 'out' once the speech has ended; below"
+                      + " 'Refuse below match' it goes to the error output instead, the audio"
+                      + " already streamed. Connect 'audio' when this is on (the draft check refuses"
+                      + " it otherwise).")
+          Boolean stream,
+      @Field(
               label = "Time limit (seconds)",
               kind = FieldKind.NUMBER,
               defaultValue = "" + DEFAULT_IDLE,
@@ -253,6 +272,9 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
     }
     e.extraHeaders().forEach(headers::put);
     long cap = (long) longest * format.bytesPerSecond();
+    if (Boolean.TRUE.equals(c.stream())) {
+      return openStream(c, in, host, uri, headers, e, format, text, voice, style, name, idle, cap, longest, result);
+    }
     Spoken spoken;
     try (MemoryLease lease = host.memory().reserve(64 * 1024);
         Session s = JDK.open(host, uri, headers, e)) {
@@ -260,40 +282,147 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
       s.sendText(responseCreate(text, style).toString());
       Attachment audio;
       try {
-        spoken = collect(s, idle, cap, longest, lease);
+        spoken = collect(s, idle, cap, longest, lease, null);
         audio = attachment(spoken, format, name, lease, host);
       } catch (Refused r) {
         throw r;
-      } catch (NodeError | RuntimeException x) {
+      } catch (NodeError | RuntimeException | java.io.IOException x) {
         throw Unread.of("OpenAI Realtime", x);
       }
-      Match.Result m = Match.compare(text, spoken.transcript());
-      result.put("transcript", spoken.transcript());
-      result.put("match", m.match());
-      result.put("differences", m.differences());
-      if (!m.examples().isEmpty()) {
-        var list = result.putArray("examples");
-        m.examples().forEach(list::add);
-      }
-      result.put("bytes", audio.size());
-      result.put("seconds", Math.round(spoken.bytes() * 100.0 / format.bytesPerSecond()) / 100.0);
-      if (spoken.usage() != null) {
-        result.set("usage", spoken.usage());
-      }
-      if (c.minimumMatch() != null && m.match() < c.minimumMatch()) {
-        throw new NodeError(
-            "What OpenAI's voice model said matches the text only "
-                + m.match()
-                + " (below "
-                + c.minimumMatch()
-                + "): "
-                + (m.examples().isEmpty() ? m.differences() + " differences" : String.join("; ", m.examples()))
-                + ". It said: \""
-                + shorten(spoken.transcript(), 300)
-                + "\". The speech was made, so it may have been charged.");
+      String below = describe(c, text, spoken, audio.size(), format, result);
+      if (below != null) {
+        throw new NodeError(below + " The speech was made, so it may have been charged.");
       }
       Message out = in.withoutAttachment(name).withAttachment(audio);
       return Outputs.to("out", TextToSpeech.write(out, resultOr(c.resultPath()), result));
+    }
+  }
+
+  /**
+   * Puts the match, bytes, seconds and usage into the result; the words of a refusal when the
+   * match is below 'Refuse below match', else null.
+   */
+  static String describe(Config c, String text, Spoken spoken, long bytes, Format format, ObjectNode result) {
+    Match.Result m = Match.compare(text, spoken.transcript());
+    result.put("transcript", spoken.transcript());
+    result.put("match", m.match());
+    result.put("differences", m.differences());
+    if (!m.examples().isEmpty()) {
+      var list = result.putArray("examples");
+      m.examples().forEach(list::add);
+    }
+    result.put("bytes", bytes);
+    result.put("seconds", Math.round(spoken.bytes() * 100.0 / format.bytesPerSecond()) / 100.0);
+    if (spoken.usage() != null) {
+      result.set("usage", spoken.usage());
+    }
+    if (c.minimumMatch() != null && m.match() < c.minimumMatch()) {
+      return "What OpenAI's voice model said matches the text only "
+          + m.match()
+          + " (below "
+          + c.minimumMatch()
+          + "): "
+          + (m.examples().isEmpty() ? m.differences() + " differences" : String.join("; ", m.examples()))
+          + ". It said: \""
+          + shorten(spoken.transcript(), 300)
+          + "\".";
+    }
+    return null;
+  }
+
+  /**
+   * Stream the audio: the session is opened and asked here, so a failure to connect goes to the
+   * error output with nothing streamed; the stream's writer reads the speech and writes it out, and
+   * returns the result.
+   */
+  private static Outputs openStream(
+      Config c,
+      Message in,
+      NodeHost<?> host,
+      URI uri,
+      Map<String, String> headers,
+      Endpoint e,
+      Format format,
+      String text,
+      String voice,
+      String style,
+      String name,
+      Duration idle,
+      long cap,
+      int longest,
+      ObjectNode result)
+      throws NodeError {
+    if (!TextToSpeech.audioWired(host)) {
+      throw new NodeError(
+          "Stream the audio is on but nothing is connected to the 'audio' stream output:"
+              + " connect it, or turn Stream the audio off (nothing was sent)");
+    }
+    result.put("streamed", true);
+    Session s = JDK.open(host, uri, headers, e);
+    boolean handed = false;
+    try {
+      s.sendText(sessionUpdate(format, voice).toString());
+      s.sendText(responseCreate(text, style).toString());
+      StreamInfo info = new StreamInfo(name, format.contentType(), -1);
+      Outputs out =
+          Outputs.none().andStream("audio", in, info, new Streamed(c, in, s, format, text, idle, cap, longest, result));
+      handed = true;
+      return out;
+    } finally {
+      if (!handed) {
+        s.close();
+      }
+    }
+  }
+
+  /** The writer of a streamed speech: it owns the session from the handler on. */
+  private record Streamed(
+      Config c,
+      Message in,
+      Session s,
+      Format format,
+      String text,
+      Duration idle,
+      long cap,
+      int longest,
+      ObjectNode result)
+      implements ResultWriter {
+    @Override
+    public Outputs write(java.io.OutputStream out, WriterContext ctx) throws Exception {
+      Spoken spoken;
+      int header = format.name().equals("wav") ? 44 : 0;
+      try (Session session = s;
+          MemoryLease lease = ctx.memory().reserve(64 * 1024, MEMORY_WAIT)) {
+        if (header > 0) {
+          byte[] h = new byte[44];
+          wavHeader(h, 0xFFFFFFFFL - 36, format.rate()); // the length is not known yet
+          out.write(h);
+        }
+        spoken = collect(session, idle, cap, longest, lease, out);
+      } catch (com.modcron.node.StreamFailed readersGone) {
+        throw readersGone; // the stream was taken down: its words are the engine's
+      } catch (Refused r) {
+        throw r; // OpenAI's refusal: nothing was carried out
+      } catch (NodeError | RuntimeException | java.io.IOException x) {
+        throw Unread.of("OpenAI Realtime", x);
+      }
+      ObjectNode r = result.deepCopy();
+      String below = describe(c, text, spoken, header + spoken.bytes(), format, r);
+      if (below != null) {
+        return Outputs.error(in, below + " The audio was streamed, so it may have been charged.");
+      }
+      return Outputs.to("out", TextToSpeech.write(in, resultOr(c.resultPath()), r));
+    }
+
+    @Override
+    public Outputs refused(String why, WriterContext ctx) {
+      s.close();
+      String words = Unread.of("OpenAI Realtime", new NodeError("The speech was not streamed: " + why)).getMessage();
+      if (why != null && why.startsWith("nothing is connected")) {
+        return Outputs.error(in, words);
+      }
+      ctx.log().warn(words);
+      return Outputs.none();
     }
   }
 
@@ -354,8 +483,13 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
   /** What came back: the audio's pieces, their length, the transcript and the usage. */
   record Spoken(List<byte[]> chunks, long bytes, String transcript, JsonNode usage) {}
 
-  static Spoken collect(Session s, Duration idle, long cap, int longest, MemoryLease lease)
-      throws NodeError {
+  /**
+   * Reads the response to its end: the audio held in pieces counted in the lease, or, with {@code
+   * out}, written there as it comes and not held.
+   */
+  static Spoken collect(
+      Session s, Duration idle, long cap, int longest, MemoryLease lease, java.io.OutputStream out)
+      throws NodeError, java.io.IOException {
     List<byte[]> chunks = new ArrayList<>();
     long total = 0;
     // Real waiting, not the engine's clock: the whole response may take the longest speech plus
@@ -403,8 +537,12 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
             throw new NodeError(
                 "The speech is longer than " + longest + " seconds (Longest speech): refused");
           }
-          lease.grow(b.length + 16L, MEMORY_WAIT);
-          chunks.add(b);
+          if (out != null) {
+            out.write(b);
+          } else {
+            lease.grow(b.length + 16L, MEMORY_WAIT);
+            chunks.add(b);
+          }
           total += b.length;
         }
         case "response.output_audio_transcript.delta" ->
@@ -496,6 +634,13 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
     }
     if (c.timeoutSeconds() != null && (c.timeoutSeconds() < 1 || c.timeoutSeconds() > 3600)) {
       problems.add(Problem.error("timeoutSeconds", "The time limit is 1 to 3600 seconds."));
+    }
+    if (Boolean.TRUE.equals(c.stream()) && !draft.outputWired("audio")) {
+      problems.add(
+          Problem.error(
+              "stream",
+              "Stream the audio is on but nothing is connected to the 'audio' stream output:"
+                  + " connect it, or turn Stream the audio off."));
     }
     return problems;
   }

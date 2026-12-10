@@ -147,6 +147,8 @@ final class ElevenLabsAudio implements TextToSpeech.Speaker, SpeechToText.Transc
         Multipart.form()
             .field("model_id", plan.model())
             .field("language_code", hear.language())
+            // each word's timestamps only when the raw answer is kept: they take 25 times the text
+            .field("timestamps_granularity", hear.keepRaw() ? "word" : "none")
             .file(
                 "file",
                 OpenAiAudio.fileName(audio, hear.type()),
@@ -172,6 +174,11 @@ final class ElevenLabsAudio implements TextToSpeech.Speaker, SpeechToText.Transc
       }
       return out;
     }
+  }
+
+  @Override
+  public long answerPerSecond(SpeechToText.Hear hear) {
+    return hear.keepRaw() ? SpeechToText.WORDS_PER_SECOND : SpeechToText.TEXT_PER_SECOND;
   }
 
   @Override

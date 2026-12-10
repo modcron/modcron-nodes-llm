@@ -19,7 +19,9 @@ final class Help {
           + " content (the reply text, or the parsed JSON for a JSON reply), thinking (the model's"
           + " reasoning, where the provider returns it), model, stopReason, usage (inputTokens,"
           + " outputTokens, totalTokens, reasoningTokens where given) and, if asked, raw (the"
-          + " provider's whole answer). A 429 (too many requests) is waited out as the provider"
+          + " provider's whole answer). With 'Answer as' stream, the reply also goes out on the"
+          + " 'reply' stream output as it arrives, and the result follows on 'out' when it has"
+          + " ended. A 429 (too many requests) is waited out as the provider"
           + " asks and tried again, at most 5 tries. A call is never sent again once it may have"
           + " reached the provider (after a 5xx, a lost connection or the time limit), so a reply is"
           + " never paid for twice. These go to the error output in words, with the message"
@@ -152,5 +154,19 @@ final class Help {
 
   static final String TIME_LIMIT =
       "How long to wait for the answer, including reading it (default 120 seconds). A call over"
-          + " the limit is not repeated: it may have reached the provider.";
+          + " the limit is not repeated: it may have reached the provider. Answer as stream: how"
+          + " long to wait for the answer to start, and then the longest the provider may send"
+          + " nothing; a long reply that keeps coming is never cut by it.";
+
+  static final String ANSWER_AS =
+      "message: the reply is read whole, then sent on 'out'. stream: the reply goes out on the"
+          + " 'reply' stream output as it arrives (connect it to a node that reads streams), and"
+          + " the result is sent on 'out' once the stream has ended, as with message. A reply that"
+          + " breaks off midway ends the stream as failed and the message goes to the error output"
+          + " in words. Keep the raw answer gives nothing when streaming.";
+
+  static final String STREAM_CARRIES =
+      "text: the reply's text as UTF-8, piece by piece (no reasoning, no JSON around it)."
+          + " provider events: the answer exactly as the provider sends it: server-sent events"
+          + " (text/event-stream), or AWS's binary event stream for bedrock.";
 }

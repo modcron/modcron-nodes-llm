@@ -35,6 +35,12 @@ interface Style {
 
     /** The whole reply, once the stream has ended. */
     Reply end() throws NodeError;
+
+    /**
+     * Stops putting the reply's text and reasoning together (and lets go of them): the stream has
+     * carried them. The reply at the end has the rest (model, stop reason, usage).
+     */
+    void stopCollecting();
   }
 
   static Style of(ApiStyle s) throws NodeError {

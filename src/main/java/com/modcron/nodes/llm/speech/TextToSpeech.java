@@ -15,10 +15,13 @@ import com.modcron.node.Outputs;
 import com.modcron.node.Path;
 import com.modcron.node.ProcessNode;
 import com.modcron.node.Problem;
+import com.modcron.node.ResultWriter;
 import com.modcron.node.StreamInfo;
+import com.modcron.node.WriterContext;
 import com.modcron.nodes.llm.provider.ApiStyle;
 import com.modcron.nodes.llm.provider.ModelLists;
 import com.modcron.nodes.llm.provider.ProviderClient;
+import com.modcron.nodes.llm.provider.WaitingMemory;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -169,11 +172,11 @@ public class TextToSpeech implements ProcessNode<TextToSpeech.Config> {
                   "Send the audio out on the 'audio' stream output as the provider makes it,"
                       + " instead of as an attachment once it is all there: for playing it while it"
                       + " is spoken, or for long texts. Gemini streams pcm (or wav with an open"
-                      + " length; while streaming, Gemini's events are read with at most about"
-                      + " 3 MiB of buffers outside the server's working memory). Connect 'audio'"
-                      + " when this is on (the draft check refuses it otherwise): the call is made when the"
-                      + " message is handled, and audio no stream takes is given up after 30"
-                      + " seconds (the call may still be charged).")
+                      + " length); its events are read in the server's working memory. Connect"
+                      + " 'audio' when this is on (the draft check refuses it otherwise): the call is"
+                      + " made when the message is handled, and if the stream cannot be opened after"
+                      + " all, the call is cut and the message goes to the error output in words"
+                      + " (the call may still be charged).")
           Boolean stream,
       @Field(
               label = "Time limit (seconds)",
@@ -210,7 +213,11 @@ public class TextToSpeech implements ProcessNode<TextToSpeech.Config> {
     }
     String style = blank(c.style()) ? null : Path.render(c.style(), in).strip();
     Duration timeout = Duration.ofSeconds(c.timeoutSeconds() == null ? DEFAULT_TIMEOUT : c.timeoutSeconds());
-    try (ProviderClient client = ProviderClient.open(host, c.provider(), b -> b.timeout(timeout))) {
+    // Once a call is sent, its answer's memory waits up to the time limit for room: the speech is
+    // made, and is not dropped only because another node holds the memory at that moment.
+    try (ProviderClient client =
+        ProviderClient.open(
+            host, c.provider(), b -> b.timeout(timeout).memory(new WaitingMemory(host.memory(), timeout)))) {
       client.requireStyle(STYLES, "Text to Speech");
       Ask ask =
           new Ask(
@@ -248,12 +255,29 @@ public class TextToSpeech implements ProcessNode<TextToSpeech.Config> {
                   + " connect it, or turn Stream the audio off (nothing was sent)");
         }
         AudioStream call = speaker.openStream(ask, plan, host);
-        return Outputs.to("out", write(in, c.resultPath(), result))
-            .andStream("audio", in, info, handOver(call, timeout));
+        // the result goes on 'out' once the audio has ended, with the bytes streamed
+        return Outputs.none()
+            .andStream(
+                "audio",
+                in,
+                info,
+                handOver(call, timeout, in, c.resultPath(), result, client.endpoint().service()));
       }
       Attachment audio;
       try {
         audio = speaker.speak(ask, plan, host);
+      } catch (com.modcron.kit.CallFailed f) {
+        if (f.kind() == com.modcron.kit.CallFailed.Kind.TOO_LARGE) {
+          // what was done and paid for, in words: the speech was made, and is not kept
+          throw new NodeError(
+              client.endpoint().service()
+                  + " made the speech and sent it, but it is larger than this node keeps: "
+                  + f.getMessage()
+                  + ". It was not kept. The call was carried out, so it may have been charged:"
+                  + " shorten the text, or turn on Stream the audio to take speech of any length.",
+              f);
+        }
+        throw Unread.after(client.endpoint().service(), f);
       } catch (NodeError | RuntimeException e) {
         throw Unread.after(client.endpoint().service(), e);
       }
@@ -264,51 +288,66 @@ public class TextToSpeech implements ProcessNode<TextToSpeech.Config> {
     }
   }
 
-  /** Whether the 'audio' stream output is connected (a host that cannot say counts as yes). */
+  /** Whether the 'audio' stream output is connected (one the host does not list counts as yes). */
   static boolean audioWired(NodeHost<?> host) {
-    try {
-      return host.outputs().stream()
-          .filter(o -> o.name().equals("audio"))
-          .findFirst()
-          .map(com.modcron.node.OutputInfo::wired)
-          .orElse(true);
-    } catch (RuntimeException cannotSay) {
-      return true;
-    }
+    return host.streamOutputs().stream()
+        .filter(o -> o.name().equals("audio"))
+        .findFirst()
+        .map(com.modcron.node.OutputInfo::wired)
+        .orElse(true);
   }
 
-  /** How long an opened call waits for its stream's writer before it is cut. */
-  static final Duration WRITER_WAIT = Duration.ofSeconds(30);
-
   /**
-   * The writer of an opened call: it takes the call over, or, if the engine never runs it (no
-   * room for another stream), the call is cut after {@link #WRITER_WAIT}.
+   * The writer of an opened call: it takes the call over, writes the audio (what it holds counted
+   * in its own working memory) and returns the result, sent on 'out' after the stream's end with the
+   * bytes streamed. If the stream is not opened after all, the call is cut.
    */
-  static com.modcron.node.StreamWriter handOver(AudioStream call, Duration idle) {
-    java.util.concurrent.atomic.AtomicBoolean taken = new java.util.concurrent.atomic.AtomicBoolean();
-    Thread giveUp =
-        Thread.ofVirtual()
-            .start(
-                () -> {
-                  try {
-                    Thread.sleep(WRITER_WAIT); // real time: the engine's writer start is real too
-                  } catch (InterruptedException taken2) {
-                    return;
-                  }
-                  if (taken.compareAndSet(false, true)) {
-                    call.close();
-                  }
-                });
-    return out -> {
-      if (!taken.compareAndSet(false, true)) {
-        throw new NodeError(
-            "The audio was given up: the stream did not start within "
-                + WRITER_WAIT.toSeconds()
-                + " seconds. The call reached the provider and may have been charged.");
+  static ResultWriter handOver(
+      AudioStream call,
+      Duration idle,
+      Message message,
+      String resultPath,
+      ObjectNode result,
+      String service) {
+    return new ResultWriter() {
+      @Override
+      public Outputs write(java.io.OutputStream out, WriterContext ctx) throws Exception {
+        long[] bytes = {0};
+        java.io.OutputStream counting =
+            new java.io.FilterOutputStream(out) {
+              @Override
+              public void write(byte[] b, int off, int len) throws java.io.IOException {
+                out.write(b, off, len);
+                bytes[0] += len;
+              }
+
+              @Override
+              public void write(int b) throws java.io.IOException {
+                out.write(b);
+                bytes[0]++;
+              }
+            };
+        try (call) {
+          call.writeTo(counting, idle, ctx.memory());
+        } catch (com.modcron.node.StreamFailed readersGone) {
+          throw readersGone; // the stream was taken down: its words are the engine's
+        } catch (NodeError | RuntimeException | java.io.IOException e) {
+          throw Unread.of(service, e);
+        }
+        ObjectNode r = result.deepCopy();
+        r.put("bytes", bytes[0]);
+        return Outputs.to("out", TextToSpeech.write(message, resultPath, r));
       }
-      giveUp.interrupt();
-      try (call) {
-        call.writeTo(out, idle);
+
+      @Override
+      public Outputs refused(String why, WriterContext ctx) {
+        call.close();
+        String words = Unread.of(service, new NodeError("The audio was not streamed: " + why)).getMessage();
+        if (why != null && why.startsWith("nothing is connected")) {
+          return Outputs.error(message, words);
+        }
+        ctx.log().warn(words); // the engine sends the message to the error output in its words
+        return Outputs.none();
       }
     };
   }

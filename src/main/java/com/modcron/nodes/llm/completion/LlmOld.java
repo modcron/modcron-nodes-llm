@@ -187,7 +187,9 @@ public class LlmOld implements ProcessNode<LlmOld.Config> {
         other,
         c.resultPath() == null || c.resultPath().isBlank() ? "payload.reply" : c.resultPath(),
         c.keepRaw(),
-        c.timeoutSeconds() == null ? 60 : c.timeoutSeconds());
+        c.timeoutSeconds() == null ? 60 : c.timeoutSeconds(),
+        "message",
+        null);
   }
 
   @Override

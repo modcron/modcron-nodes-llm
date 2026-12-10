@@ -108,22 +108,23 @@ final class OpenAiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
   public Attachment speak(TextToSpeech.Ask ask, Plan plan, NodeHost<?> host) throws NodeError {
     ObjectNode body = speechBody(ask, plan);
     KitRequest r = c.post(plan.path(), body).asAttachment().timeout(ask.timeout());
+    String base64;
     try (KitAnswer a = c.send(r)) {
-      if (a.contentType().toLowerCase(Locale.ROOT).contains("json")) {
-        // Mistral: {"audio_data": "<base64>"}
-        JsonNode j = a.json();
-        JsonNode data = j.path("audio_data");
-        if (!data.isString()) {
-          throw new NodeError(
-              "The answer from " + c.endpoint().service() + " holds no audio (no audio_data)");
-        }
-        byte[] audio = decode(data.asString());
-        return Attach.bytes(audio, ask.fileName(), Audio.contentType(ask.format()), host);
+      if (!a.contentType().toLowerCase(Locale.ROOT).contains("json")) {
+        return Attach.answer(a, ask.fileName(), Audio.contentType(ask.format()), host);
       }
-      return Attach.answer(a, ask.fileName(), Audio.contentType(ask.format()), host);
+      // Mistral: {"audio_data": "<base64>"}
+      JsonNode data = a.json().path("audio_data");
+      if (!data.isString()) {
+        throw new NodeError(
+            "The answer from " + c.endpoint().service() + " holds no audio (no audio_data)");
+      }
+      base64 = data.asString();
     } catch (CallFailed f) {
       throw retired(f, plan.model(), RETIRED_TTS);
     }
+    // the answer's memory is given back: holding none, the audio may wait for room
+    return Attach.bytes(decode(base64), ask.fileName(), Audio.contentType(ask.format()), host, ask.timeout());
   }
 
   private ObjectNode speechBody(TextToSpeech.Ask ask, Plan plan) {

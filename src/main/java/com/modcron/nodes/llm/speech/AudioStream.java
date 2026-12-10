@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.modcron.nodes.llm.speech;
 
+import com.modcron.node.NodeMemory;
 import java.io.OutputStream;
 import java.time.Duration;
 
@@ -10,8 +11,11 @@ import java.time.Duration;
  * Closing it cuts the call; closing again does nothing.
  */
 interface AudioStream extends AutoCloseable {
-  /** Writes the audio to {@code out} as it arrives; no byte for {@code idle}: an error in words. */
-  void writeTo(OutputStream out, Duration idle) throws Exception;
+  /**
+   * Writes the audio to {@code out} as it arrives; no byte for {@code idle}: an error in words. What
+   * it holds is counted in {@code memory}, the writer's own.
+   */
+  void writeTo(OutputStream out, Duration idle, NodeMemory memory) throws Exception;
 
   @Override
   void close();

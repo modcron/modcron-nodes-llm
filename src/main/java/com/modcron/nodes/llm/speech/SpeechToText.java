@@ -16,6 +16,8 @@ import com.modcron.node.Path;
 import com.modcron.node.ProcessNode;
 import com.modcron.node.Problem;
 import com.modcron.nodes.llm.provider.ApiStyle;
+import com.modcron.node.MemoryEstimate;
+import com.modcron.nodes.llm.provider.HeldMemory;
 import com.modcron.nodes.llm.provider.ProviderClient;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -112,7 +114,9 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
               defaultValue = "false",
               help =
                   "Also write the provider's whole answer (word timings, segments where it gives"
-                      + " them) as 'raw' in the result.")
+                      + " them) as 'raw' in the result. ElevenLabs is asked for each word's"
+                      + " timestamps only then; they take far more memory than the text, so on a small"
+                      + " server a long recording may be refused before it is sent.")
           Boolean keepRaw,
       @Field(
               label = "Keep the audio",
@@ -159,6 +163,36 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
 
     /** The models offered for transcription, for the form. */
     List<Choice> transcriptionModels() throws NodeError;
+
+    /** The most bytes its answer takes per second of speech, for {@code hear}. */
+    default long answerPerSecond(Hear hear) {
+      return TEXT_PER_SECOND;
+    }
+  }
+
+  /**
+   * The lowest bitrate a recording is counted at, in bytes a second (16 kbit/s, the floor of speech
+   * codecs as used): a recording is at most its size over this, in seconds.
+   */
+  static final long AUDIO_FLOOR = 2000;
+
+  /** A transcript as text, per second of speech: fast speech (4 words) in letters of two bytes. */
+  static final long TEXT_PER_SECOND = 40;
+
+  /** A transcript with each word's timestamps, per second of speech (four words and the spaces). */
+  static final long WORDS_PER_SECOND = 1000;
+
+  /** The largest answer a recording of {@code audioBytes} can bring, at {@code perSecond}. */
+  static long answerBound(long audioBytes, long perSecond) {
+    return Math.max(1, audioBytes / AUDIO_FLOOR) * perSecond + 16 * 1024;
+  }
+
+  /**
+   * What reading an answer of {@code n} bytes holds at most: its chunks and their join (2n), the
+   * parsed tree (the kit's estimate), and the transcript's text in the result.
+   */
+  static long toRead(long n) {
+    return 2 * n + MemoryEstimate.jsonText(n) + MemoryEstimate.text(n);
   }
 
   @Override
@@ -171,7 +205,14 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
     }
     Duration timeout = Duration.ofSeconds(c.timeoutSeconds() == null ? DEFAULT_TIMEOUT : c.timeoutSeconds());
     String prompt = TextToSpeech.blank(c.prompt()) ? null : Path.render(c.prompt(), in).strip();
-    try (ProviderClient client = ProviderClient.open(host, c.provider(), b -> b.timeout(timeout))) {
+    // The answer's memory is held from before the upload: once the recording is sent, the
+    // transcript is read from what is held; a transcript larger than ANSWER_ROOM waits up to the
+    // time limit for more. Never refused at once for memory after the upload.
+    long cap = Math.max(com.modcron.kit.KitHttp.DEFAULT_ANSWER_CAP, 2 * answerBound(audio.size(), WORDS_PER_SECOND));
+    try (HeldMemory answerMemory = new HeldMemory(host.memory(), timeout);
+        ProviderClient client =
+            ProviderClient.open(
+                host, c.provider(), b -> b.timeout(timeout).answerCap(cap).memory(answerMemory))) {
       client.requireStyle(STYLES, "Speech to Text");
       Hear hear =
           new Hear(
@@ -192,10 +233,23 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
         result.put("bytes", audio.size());
         host.log().info("Simulated: nothing sent; a real run would ask " + client.base() + plan.path());
       } else {
+        holdForTheAnswer(answerMemory, audio, t.answerPerSecond(hear), hear, host, timeout);
         try {
           result = t.transcribe(hear, plan);
         } catch (NodeError | RuntimeException e) {
-          throw Unread.after(client.endpoint().service(), e);
+          String memory = HeldMemory.noMemoryWords(e);
+          if (memory == null) {
+            throw Unread.after(client.endpoint().service(), e);
+          }
+          // what was done and paid for, in words
+          throw new NodeError(
+              "The recording was uploaded to "
+                  + client.endpoint().service()
+                  + " and transcribed, but the transcript could not be read: no working memory"
+                  + " for it ("
+                  + memory
+                  + "). The call was carried out, so it may have been charged.",
+              e);
         }
       }
       result.put("provider", client.endpoint().service());
@@ -204,6 +258,33 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
       Message out = Boolean.TRUE.equals(c.keepAudio()) ? in : in.withoutAttachment(audio.name());
       return Outputs.to("out", TextToSpeech.write(out, resultOr(c.resultPath()), result));
     }
+  }
+
+  /**
+   * Holds, before the upload, all that reading the largest answer this recording can bring takes
+   * (waiting within the time limit while nothing is sent); more than this server could give is
+   * refused here, with nothing sent.
+   */
+  static void holdForTheAnswer(
+      HeldMemory memory, Attachment audio, long perSecond, Hear hear, NodeHost<?> host, Duration timeout)
+      throws NodeError {
+    long bound = answerBound(audio.size(), perSecond);
+    long need = toRead(bound);
+    long share = host.memory().share();
+    if (share > 0 && need > share) {
+      throw new NodeError(
+          "Nothing was sent: the transcript of a recording of "
+              + Audio.size(audio.size())
+              + " could take up to "
+              + Audio.size(need)
+              + " of working memory to read, more than this server's "
+              + Audio.size(share)
+              + (hear.keepRaw() && perSecond > TEXT_PER_SECOND
+                  ? ". Turn off 'Keep the raw answer' (which asks for each word's timestamps)"
+                  : "")
+              + ", split the recording, or give the server more memory");
+    }
+    memory.hold(need, timeout);
   }
 
   private static String resultOr(String p) {

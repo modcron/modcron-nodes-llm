@@ -120,8 +120,8 @@ final class GeminiStyle implements Style {
 
   /** A reply put together from one answer, or from the chunks of a streamed one. */
   private static final class Part {
-    final StringBuilder text = new StringBuilder();
-    final StringBuilder thinking = new StringBuilder();
+    final Collected text = new Collected();
+    final Collected thinking = new Collected();
     String model;
     String finish;
     String blocked;
@@ -198,6 +198,12 @@ final class GeminiStyle implements Style {
                   + d.path("error").path("message").asString("(no message)"));
         }
         return p.add(d);
+      }
+
+      @Override
+      public void stopCollecting() {
+        p.text.stop();
+        p.thinking.stop();
       }
 
       @Override

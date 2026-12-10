@@ -24,13 +24,18 @@ final class Attach {
     if (said.startsWith("audio/")) {
       return a.attachment(name);
     }
-    return bytes(a.bytes(), name, type, host);
+    return bytes(a.bytes(), name, type, host, null); // the answer's memory is held: at once
   }
 
-  /** Bytes the node made (decoded base64) as an attachment, counted in working memory. */
-  static Attachment bytes(byte[] audio, String name, String type, NodeHost<?> host)
+  /**
+   * Bytes the node made (decoded base64 of an answer already paid for) as an attachment, counted in
+   * working memory: waiting up to {@code wait} for room when the node holds no other memory, at once
+   * ({@code wait} null) when it does.
+   */
+  static Attachment bytes(byte[] audio, String name, String type, NodeHost<?> host, java.time.Duration wait)
       throws NodeError {
-    MemoryLease lease = host.memory().reserve(MemoryEstimate.bytes(audio.length));
+    long need = MemoryEstimate.bytes(audio.length);
+    MemoryLease lease = wait == null ? host.memory().reserve(need) : host.memory().reserve(need, wait);
     try {
       return lease.attachment(name, type, audio);
     } catch (UnsupportedOperationException noServer) {

@@ -20,6 +20,9 @@ import java.util.zip.CRC32;
 final class EventStream {
   static final int MAX_MESSAGE = 1024 * 1024;
 
+  /** The media type AWS gives this stream. */
+  static final String TYPE = "application/vnd.amazon.eventstream";
+
   /** One message: its headers (string values only; others are skipped) and its payload. */
   record Event(Map<String, String> headers, byte[] payload) {
     String type() {
@@ -76,7 +79,7 @@ final class EventStream {
       } catch (com.modcron.node.Overloaded o) {
         throw new NodeError(
             "No working memory to read Bedrock's stream: "
-                + o.getMessage()
+                + com.modcron.nodes.llm.provider.HeldMemory.afterSent(o)
                 + " (the call reached the provider and was carried out, so it may have been charged)",
             o);
       }
