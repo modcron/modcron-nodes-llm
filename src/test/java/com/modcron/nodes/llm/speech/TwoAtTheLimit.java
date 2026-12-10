@@ -22,14 +22,20 @@ import java.util.Map;
  * server, in a real engine with working memory sized as a server sizes it: two at once, Speech to
  * Text uploading a 24 MB recording (just under OpenAI's 25 MB) and Text to Speech reading 20 MiB of
  * audio (over the 16 MiB share), with the defaults (the recording is dropped once transcribed).
- * Each must end in a result or a refusal in words, never an exit: the transcript's message still
- * carries the recording in its history, so the engine may refuse its delivery with a memory alarm
- * in words while the speech is held. Prints what arrived; exits 0 when both ended (a result or
- * words), the upload went out whole and at least one gave its result; 1 otherwise.
+ * Each must end in its result or a refusal in words, never an exit, and the transcript is never
+ * lost: its message no longer counts the recording it dropped (its history keeps only a
+ * description of it). The 24 MB recording and the 20 MiB speech cannot both wait in the inboxes'
+ * 25 MiB at once, so the speech's message may be refused in words (an alarm naming that message
+ * itself). Prints what arrived; exits 0 when the transcript arrived, the speech arrived or was
+ * refused in words, the upload went out whole and no alarm blamed a message's history; 1
+ * otherwise.
  */
 public final class TwoAtTheLimit {
   static final int RECORDING = 24_000_000;
   static final long SPEECH = 20L * 1024 * 1024;
+
+  /** When a missing result counts as a failure (the wait ends when it arrives): never a race. */
+  static final Duration FAILURE_BOUND = Duration.ofSeconds(600);
 
   private TwoAtTheLimit() {}
 
@@ -108,7 +114,7 @@ public final class TwoAtTheLimit {
         List<Object> events = new java.util.concurrent.CopyOnWriteArrayList<>();
         server.engine().monitor().onEvent(events::add);
         server.deploy(); // both start at once
-        server.awaitArrived(2, Duration.ofSeconds(60));
+        server.awaitArrived(2, FAILURE_BOUND);
         List<SmallServer.Arrived> arrived = server.arrived();
         boolean heard = false;
         boolean spoke = false;
@@ -129,22 +135,17 @@ public final class TwoAtTheLimit {
         long uploaded = fake.seen("POST", "/v1/audio/transcriptions").stream()
             .mapToLong(FakeService.Seen::size).sum();
         System.out.println("Uploaded " + uploaded + " bytes to transcribe");
-        // The transcript's message still carries the recording in its history (an earlier hop's
-        // attachment), so with the speech held too the engine may refuse its delivery: a memory
-        // alarm in words, the message counted unhandled. Words, never an exit. A known limit: the
-        // engine is to release a removed attachment from the message's history; once it does,
-        // this test should expect both results and no alarm.
+        // The transcript's message dropped the recording, and its history lets go of it too: it is
+        // never refused for it. The speech (20 MiB) may be, while the recording waits in stt's inbox.
+        boolean historyBlamed = false;
         for (Object e : events) {
-          if (e instanceof com.modcron.engine.EngineEvent ev
-              && "memory-alarm".equals(ev.kind())
-              && ev.text().contains("byte budget is full")) {
-            System.out.println("Refused in words (alarm): " + ev.text());
-            refused++;
+          if (e instanceof com.modcron.engine.EngineEvent ev && "memory-alarm".equals(ev.kind())) {
+            System.out.println("Memory alarm: " + ev.text());
+            historyBlamed |= ev.text().contains("most of it its history");
           }
         }
-        refused = Math.min(refused, 2 - (heard ? 1 : 0) - (spoke ? 1 : 0));
         int results = (heard ? 1 : 0) + (spoke ? 1 : 0);
-        ok = results + refused == 2 && results >= 1 && uploaded > RECORDING;
+        ok = heard && (spoke || refused == 1) && results + refused == 2 && !historyBlamed && uploaded > RECORDING;
       }
     }
     System.exit(ok ? 0 : 1);

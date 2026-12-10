@@ -7,7 +7,8 @@ final class Help {
 
   static final String DESCRIPTION =
       "Makes one call to a chat model and puts the reply into the message. LLM Completion replaces"
-          + " the standard nodes' LLM node; a flow that used it needs the node replaced. It works"
+          + " the standard nodes' LLM node (flows saved with that node keep running as 'LLM (before"
+          + " 0.5)'). It works"
           + " with an LLM provider service of the openai style (OpenAI and the servers that copy its"
           + " chat completions: Azure OpenAI, Mistral, Groq, OpenRouter, DeepSeek, xAI, Ollama, LM"
           + " Studio, vLLM, LiteLLM...), the anthropic style (Messages API), the gemini style"

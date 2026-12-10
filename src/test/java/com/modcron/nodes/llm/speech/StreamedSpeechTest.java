@@ -116,6 +116,9 @@ class StreamedSpeechTest {
         new com.modcron.engine.configuration.Connection.To(to));
   }
 
+  /** The draft check's words when a run without 'audio' connected was refused at deploy. */
+  String refused;
+
   /** Runs Say -> Text to Speech (streaming) with 'audio' streamed to Collect; what arrived. */
   List<SmallServer.Arrived> run(LlmProvider p, Map<String, Object> config, int expect, boolean connectAudio)
       throws Exception {
@@ -151,7 +154,9 @@ class StreamedSpeechTest {
       try {
         server.engine().configure().deploy("test");
       } catch (com.modcron.engine.DraftInvalid e) {
-        throw new AssertionError(e.problems().toString(), e);
+        if (connectAudio) throw new AssertionError(e.problems().toString(), e);
+        refused = e.problems().toString();
+        return List.of();
       }
       long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
       while (Catch.ARRIVED.size() < expect && System.nanoTime() < end) {
@@ -160,6 +165,17 @@ class StreamedSpeechTest {
       Thread.sleep(200);
       return List.copyOf(Catch.ARRIVED);
     }
+  }
+
+  @Test
+  void streamingWithNothingOnAudioIsRefusedAtTheDraftCheck() throws Exception {
+    List<SmallServer.Arrived> arrived =
+        run(s.openAi(), Map.of("model", "gpt-4o-mini-tts", "voice", "coral"), 0, false);
+    assertThat(refused)
+        .contains("Stream the audio is on but nothing is connected to the 'audio' stream output")
+        .contains("connect it, or turn Stream the audio off");
+    assertThat(arrived).isEmpty();
+    assertThat(s.fake.seen()).isEmpty(); // nothing was sent
   }
 
   static JsonNode collected(List<SmallServer.Arrived> arrived) {

@@ -23,6 +23,9 @@ import java.util.Map;
  * a third whose event is over the limit, refused in words. Exits 0 when so.
  */
 public final class TwoStreams {
+  /** When a missing result counts as a failure (the wait ends when it arrives): never a race. */
+  static final Duration FAILURE_BOUND = Duration.ofSeconds(600);
+
   private TwoStreams() {}
 
   @NodeType(id = "two-streams-counter", name = "Counter")
@@ -65,7 +68,7 @@ public final class TwoStreams {
         h.send("{\"path\":\"/ok\"}");
         h.send("{\"path\":\"/big\"}");
         for (int i = 0; i < 2; i++) {
-          Message m = h.next("out", Duration.ofSeconds(120));
+          Message m = h.next("out", FAILURE_BOUND);
           System.out.println("read " + m.payload());
           if (m.payload().path("events").asLong() != 16) {
             System.out.println("FAIL");

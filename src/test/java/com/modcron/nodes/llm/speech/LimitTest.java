@@ -13,9 +13,12 @@ import org.junit.jupiter.api.Test;
  */
 class LimitTest {
 
+  /** How long the 128 MB JVM may live: beyond its own failure bound (600 s), so it fails in words. */
+  static final long CHILD_LIMIT_SECONDS = 900;
+
   @Test
   void a24MbRecordingAnd20MibOfSpeechAtOnceOnA128MbHeap() throws Exception {
-    SmallHeap.Result r = SmallHeap.run(TwoAtTheLimit.class);
+    SmallHeap.Result r = SmallHeap.run(SmallHeap.HEAP, CHILD_LIMIT_SECONDS, TwoAtTheLimit.class);
     System.out.println(r.output());
     assertThat(r.outOfMemory()).as(r.output()).isFalse();
     assertThat(r.exitCode()).as(r.output()).isZero();
@@ -23,7 +26,7 @@ class LimitTest {
 
   @Test
   void twoRealtimeSessionsOf110SecondsAtOnceOnA128MbHeap() throws Exception {
-    SmallHeap.Result r = SmallHeap.run(RealtimeTwoAtTheLimit.class);
+    SmallHeap.Result r = SmallHeap.run(SmallHeap.HEAP, CHILD_LIMIT_SECONDS, RealtimeTwoAtTheLimit.class);
     System.out.println(r.output());
     assertThat(r.outOfMemory()).as(r.output()).isFalse();
     assertThat(r.exitCode()).as(r.output()).isZero();

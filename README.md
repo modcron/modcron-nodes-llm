@@ -4,9 +4,9 @@ LLM and speech nodes for [Modcron](https://github.com/modcron), on one shared se
 (`llm-provider`):
 
 - **LLM Completion** (`llm-completion`): one call to a chat model of an OpenAI-compatible server, Anthropic,
-  Google Gemini or AWS Bedrock, answered as one message or as a stream. LLM Completion replaces the standard
-  nodes' LLM node; a flow that used it needs the node replaced, and its LLM endpoint service added again as an
-  LLM provider.
+  Google Gemini or AWS Bedrock, answered as one message. LLM Completion replaces the standard nodes' LLM node;
+  flows saved with that node run unchanged once this plugin is installed (see "Upgrading from standard nodes
+  before 0.5").
 - **Text to Speech** (`text-to-speech`), **Speech to Text** (`speech-to-text`) and **OpenAI Realtime Speech**
   (`openai-realtime-speech`): see [Speech](#speech).
 
@@ -67,10 +67,22 @@ The sent attachments are left off the result unless *Keep sent attachments* is o
 may have reached the provider; an answer that came but cannot be read says the call was carried out and may have
 been charged. Before a call, "Nothing was sent: …" when the server has no working memory for it.
 
-LLM Completion replaces the standard nodes' LLM node: a flow that used it needs the node replaced, and its LLM
-endpoint service added again as an LLM provider.
+**Streaming** (the text as it arrives, on a stream output) is not in this version.
 
-**Streaming** ("Answer as: stream", the text as it arrives on a stream output) comes with Modcron's Node API 0.8.
+## Upgrading from standard nodes before 0.5
+
+Standard nodes 0.5 no longer have the LLM node. Flows made with it keep running once this plugin is installed:
+it also has the node type `llm`, **LLM (before 0.5)**, and the service type `llm-endpoint`, **LLM endpoint (before
+0.5)**. They read the settings exactly as they were saved, with the API key still in its secret field, and run as
+LLM Completion against the same address.
+
+- Install LLM (Settings › Browse plugins). The LLM nodes start then; nothing needs redoing or deploying again.
+- Until it is installed, those nodes are not started ("node type 'llm' is not installed") and the rest of the
+  flow runs; the draft check refuses a deploy until the plugin is installed.
+- What differs from the standard node: a 5xx or a time-out is no longer sent again, since the call may have
+  reached the provider (a 429 is still waited out), so *Retries* is kept but unused; the result also has
+  `thinking` where the provider gives it.
+- For new flows use LLM Completion with an LLM provider service: more settings, attachments and providers.
 
 ## Speech
 
@@ -104,10 +116,10 @@ endpoint service added again as an LLM provider.
 - Audio is held in the server's working memory: a 128 MB server gives nodes 16 MiB, and a larger answer waits
   to be given its memory alone. Realtime Speech caps the audio at *Longest speech* (120 s by default, about
   5.8 MB of wav).
-- **Known limit:** on a small server, a transcript can still count the recording it came from (through the
-  message's history) even when *Keep the audio* is off. With another large message held at the same time, its
-  delivery may then be refused with a memory alarm in words. A fix in the engine is coming: removing an
-  attachment will release it from the message's history.
+- A transcript does not count the recording it came from once *Keep the audio* is off: the message's history
+  keeps only a description of the removed attachment.
+- Large messages share the server's inbox budget (25 MiB on a 128 MB server): a 24 MB recording and 20 MiB of
+  speech may not fit together there, and the second is then refused in words.
 - Not yet tried against the real services: the tests run against stand-ins with the providers' documented
   answer shapes.
 

@@ -171,7 +171,7 @@ public class TextToSpeech implements ProcessNode<TextToSpeech.Config> {
                       + " is spoken, or for long texts. Gemini streams pcm (or wav with an open"
                       + " length; while streaming, Gemini's events are read with at most about"
                       + " 3 MiB of buffers outside the server's working memory). Connect 'audio'"
-                      + " when this is on: the call is made when the"
+                      + " when this is on (the draft check refuses it otherwise): the call is made when the"
                       + " message is handled, and audio no stream takes is given up after 30"
                       + " seconds (the call may still be charged).")
           Boolean stream,
@@ -342,6 +342,13 @@ public class TextToSpeech implements ProcessNode<TextToSpeech.Config> {
     }
     if (c.timeoutSeconds() != null && (c.timeoutSeconds() < 1 || c.timeoutSeconds() > 3600)) {
       problems.add(Problem.error("timeoutSeconds", "The time limit is 1 to 3600 seconds."));
+    }
+    if (Boolean.TRUE.equals(c.stream()) && !draft.outputWired("audio")) {
+      problems.add(
+          Problem.error(
+              "stream",
+              "Stream the audio is on but nothing is connected to the 'audio' stream output:"
+                  + " connect it, or turn Stream the audio off."));
     }
     return problems;
   }

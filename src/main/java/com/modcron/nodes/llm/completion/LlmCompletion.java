@@ -18,6 +18,7 @@ import com.modcron.node.Path;
 import com.modcron.node.Problem;
 import com.modcron.node.ProcessNode;
 import com.modcron.nodes.llm.provider.ApiStyle;
+import com.modcron.nodes.llm.provider.Endpoint;
 import com.modcron.nodes.llm.provider.HeldMemory;
 import com.modcron.nodes.llm.provider.ModelLists;
 import com.modcron.nodes.llm.provider.ProviderClient;
@@ -177,6 +178,11 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
   @Override
   public Outputs onMessage(Message in, NodeHost<Config> host) throws NodeError {
     Config c = host.config();
+    return complete(c, in, host, ProviderClient.endpoint(host, c.provider()));
+  }
+
+  /** One completion with these settings against this provider: also the old LLM node's work. */
+  static Outputs complete(Config c, Message in, NodeHost<?> host, Endpoint endpoint) throws NodeError {
     int timeout = c.timeoutSeconds() == null ? 120 : Math.max(1, c.timeoutSeconds());
     // The answer's memory is held from before the send, and the kit reads it from there without
     // ever waiting: once a call is sent, its answer is read or refused at once.
@@ -184,7 +190,7 @@ public class LlmCompletion implements ProcessNode<LlmCompletion.Config> {
         ProviderClient client =
             ProviderClient.open(
                 host,
-                c.provider(),
+                endpoint,
                 b -> b.timeout(Duration.ofSeconds(timeout)).answerCap(ANSWER_CAP).memory(answerMemory))) {
       client.requireStyle(STYLES, "LLM Completion");
       Style style = Style.of(client.style());

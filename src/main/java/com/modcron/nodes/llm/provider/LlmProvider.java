@@ -18,8 +18,8 @@ import tools.jackson.databind.JsonNode;
         "An AI provider's API: OpenAI or any OpenAI-compatible server (Azure OpenAI, Mistral, Groq,"
             + " OpenRouter, DeepSeek, xAI, Ollama, LM Studio, vLLM, LiteLLM...), Anthropic, Google Gemini,"
             + " AWS Bedrock or ElevenLabs. Choose a preset to fill in the address and the way the key"
-            + " is sent. This service replaces the standard nodes' LLM endpoint service: a service of"
-            + " that kind has to be added again as an LLM provider.")
+            + " is sent. This service replaces the standard nodes' LLM endpoint service (services saved"
+            + " as that kind keep working as 'LLM endpoint (before 0.5)').")
 public record LlmProvider(
     @Field(
             label = "Provider",

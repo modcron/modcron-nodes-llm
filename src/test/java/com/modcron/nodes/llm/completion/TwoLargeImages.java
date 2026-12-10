@@ -14,9 +14,28 @@ import java.util.Map;
  * server's working memory: two calls at once, each with a 12 MiB image (16.8 MB of base64 in its
  * request), against a stand-in that answers at once. Each must be answered, or refused in words
  * with nothing sent; never a wait for the time limit, never an exit. Exits 0 when so, 1 otherwise.
+ *
+ * <p>Each wait ends when a message arrives on either output. {@link #FAILURE_BOUND} only says when
+ * to give up and fail; it is not how long the work may take: on a slow or loaded machine the
+ * uploads and the base64 are just slower. A wait for the node's time limit shows in words (a
+ * refusal that does not start "Nothing was sent"), which fails on its own.
  */
 public final class TwoLargeImages {
+  /** When a missing result counts as a failure: far beyond any real run, so never a race. */
+  static final Duration FAILURE_BOUND = Duration.ofSeconds(600);
+
   private TwoLargeImages() {}
+
+  /** The next message on 'out' or 'error', whichever comes first; null after the failure bound. */
+  static Message next(NodeHarness h, long deadline) {
+    while (System.nanoTime() < deadline) {
+      Message m = h.poll("out", Duration.ofMillis(100));
+      if (m != null) return m;
+      m = h.poll("error", Duration.ofMillis(100));
+      if (m != null) return m;
+    }
+    return null;
+  }
 
   public static void main(String[] args) throws Exception {
     byte[] image = new byte[12 * 1024 * 1024];
@@ -43,25 +62,21 @@ public final class TwoLargeImages {
         }
         int answered = 0;
         int refused = 0;
+        long deadline = System.nanoTime() + FAILURE_BOUND.toNanos();
         for (int i = 0; i < 2; i++) {
-          Message out = h.poll("out", Duration.ofSeconds(1));
-          if (out != null) {
-            System.out.println("answered: " + out.payload().path("reply").path("content").asString());
+          Message m = next(h, deadline);
+          long at = (System.nanoTime() - start) / 1_000_000L;
+          if (m == null) {
+            System.out.println("FAIL: neither an answer nor an error within " + FAILURE_BOUND.toSeconds() + " s");
+            System.exit(1);
+          }
+          if (m.error() == null) {
+            System.out.println("answered at " + at + " ms: " + m.payload().path("reply").path("content").asString());
             answered++;
             continue;
           }
-          Message err = h.poll("error", Duration.ofSeconds(50));
-          if (err == null) {
-            out = h.poll("out", Duration.ofSeconds(10));
-            if (out == null) {
-              System.out.println("FAIL: neither an answer nor an error");
-              System.exit(1);
-            }
-            answered++;
-            continue;
-          }
-          System.out.println("refused: " + err.error().what());
-          String w = err.error().what();
+          String w = m.error().what();
+          System.out.println("refused at " + at + " ms: " + w);
           if (!w.startsWith("Nothing was sent") && !w.contains("inboxes")) {
             System.out.println("FAIL: a refusal that is neither the node's before sending nor the inbox's");
             System.exit(1);
@@ -70,7 +85,7 @@ public final class TwoLargeImages {
         }
         long seconds = (System.nanoTime() - start) / 1_000_000_000L;
         System.out.println("answered " + answered + ", refused " + refused + ", requests " + fake.seen().size() + ", " + seconds + " s");
-        if (answered == 0 || fake.seen().size() != answered || seconds > 45) {
+        if (answered == 0 || fake.seen().size() != answered) {
           System.out.println("FAIL");
           System.exit(1);
         }

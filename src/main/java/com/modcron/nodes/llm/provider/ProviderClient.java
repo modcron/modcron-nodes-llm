@@ -67,7 +67,12 @@ public final class ProviderClient implements AutoCloseable {
    */
   public static ProviderClient open(
       NodeHost<?> host, String serviceName, Consumer<KitHttp.Builder> tune) throws NodeError {
-    Endpoint e = endpoint(host, serviceName);
+    return open(host, endpoint(host, serviceName), tune);
+  }
+
+  /** As {@link #open(NodeHost, String, Consumer)}, for an endpoint already read. */
+  public static ProviderClient open(NodeHost<?> host, Endpoint e, Consumer<KitHttp.Builder> tune)
+      throws NodeError {
     KitHttp.Builder b;
     try {
       b = KitHttp.of(host, e.base());

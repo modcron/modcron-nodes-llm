@@ -23,6 +23,9 @@ public final class RealtimeTwoAtTheLimit {
   static final int SECONDS = 110;
   static final int PER_SECOND = 48_000;
 
+  /** When a missing result counts as a failure (the wait ends when it arrives): never a race. */
+  static final Duration FAILURE_BOUND = Duration.ofSeconds(600);
+
   private RealtimeTwoAtTheLimit() {}
 
   /** At start, sends one message with text to speak. */
@@ -65,7 +68,7 @@ public final class RealtimeTwoAtTheLimit {
         }
         server.node("words", "speech-limit-words", Map.of()).toSink("words", "out");
         server.deploy();
-        server.awaitArrived(2, Duration.ofSeconds(120));
+        server.awaitArrived(2, FAILURE_BOUND);
         int whole = 0;
         int refused = 0;
         for (SmallServer.Arrived a : server.arrived()) {
