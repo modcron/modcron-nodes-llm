@@ -5,7 +5,7 @@
   <groupId>com.modcron</groupId>
   <!-- The plugin id (Modcron-Plugin-Id) is this artifact id: permanent. -->
   <artifactId>modcron-nodes-llm</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1-SNAPSHOT</version>
   <name>Modcron LLM nodes</name>
   <description>LLM and speech nodes for Modcron: LLM Completion (chat models of OpenAI-compatible servers, Anthropic, Google Gemini and AWS Bedrock), text to speech and speech to text, on one shared LLM provider service.</description>
   <url>https://github.com/modcron/modcron-nodes-llm</url>

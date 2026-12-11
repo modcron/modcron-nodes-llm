@@ -43,7 +43,7 @@ public final class ProviderClient implements AutoCloseable {
     this.clock = clock;
   }
 
-  /** The provider service a node names, read now (a key changed in the secrets store is seen). */
+  /** The provider service a node names, read now (a key changed in the server's encrypted secrets file is seen). */
   public static Endpoint endpoint(NodeHost<?> host, String serviceName) throws NodeError {
     if (serviceName == null || serviceName.isBlank()) {
       throw new NodeError("Choose an LLM provider service");

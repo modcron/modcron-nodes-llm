@@ -45,8 +45,8 @@ public record LlmEndpointOld(
             label = "API key",
             kind = FieldKind.SECRET,
             help =
-                "The API key. It is kept in the secrets store, never in the configuration. Needed"
-                    + " for the claude style. For the openai style leave it empty if the server"
+                "The API key. It is kept in the server's encrypted secrets file, never in the configuration."
+                    + " Needed for the claude style. For the openai style leave it empty if the server"
                     + " wants no key.")
         String apiKey) {
 
@@ -78,7 +78,7 @@ public record LlmEndpointOld(
         : new LlmProvider("custom", "openai", base(), apiKey, null, null, null, null, null);
   }
 
-  /** The service an old LLM node names, read now (a key changed in the secrets store is seen). */
+  /** The service an old LLM node names, read now (a key changed in the server's encrypted secrets file is seen). */
   static Endpoint endpoint(NodeHost<?> host, String serviceName) throws NodeError {
     if (serviceName == null || serviceName.isBlank()) {
       throw new NodeError("Choose an LLM endpoint service");

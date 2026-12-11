@@ -76,8 +76,8 @@ public record LlmProvider(
             label = "API key",
             kind = FieldKind.SECRET,
             help =
-                "The API key. Kept in the secrets store, never in the configuration, never in a"
-                    + " log line or an error. May be empty for a local server that wants none. For"
+                "The API key. Kept in the server's encrypted secrets file, never in the configuration, never"
+                    + " in a log line or an error. May be empty for a local server that wants none. For"
                     + " AWS Bedrock, a Bedrock API key is sent as a Bearer token; leave it empty to"
                     + " sign with the AWS access keys below instead.")
         String apiKey,
