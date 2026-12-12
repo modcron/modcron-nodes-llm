@@ -7,6 +7,8 @@ LLM and speech nodes for [Modcron](https://github.com/modcron), on one shared se
   Google Gemini or AWS Bedrock, answered as one message or streamed as it arrives. LLM Completion replaces the standard nodes' LLM node;
   flows saved with that node run unchanged once this plugin is installed (see "Upgrading from standard nodes
   before 0.5").
+- **Agent** (`agent`), **Agent Tool** (`agent-tool`) and **Tool Result** (`tool-result`): a chat model that
+  works in rounds with tools you build as ordinary flows (see [Agent](#agent)). Needs Node API 0.10.
 - **Text to Speech** (`text-to-speech`), **Speech to Text** (`speech-to-text`) and **OpenAI Realtime Speech**
   (`openai-realtime-speech`): see [Speech](#speech).
 
@@ -85,6 +87,95 @@ stream for Bedrock). Connect `reply` when streaming: the draft check refuses it 
   *Keep the raw answer* gives nothing when streaming.
 - Known limit: right after a deploy a stream may be refused in words if the next node hasn't started yet; nothing is sent.
 
+## Agent
+
+An Agent runs a chat model in **rounds**. In each round the model answers, or asks for **tools**. Each tool is
+an ordinary flow that starts with an **Agent Tool** trigger and ends in a **Tool Result**; the Agent hands the
+**tool call** to that flow and sends what comes back to the model. No lines are drawn between an Agent and its
+tools: you pick them in the Agent's *Tools* list.
+
+**A worked example: a chat that can look up the weather.**
+
+```
+HTTP In /chat ─► Agent ─► HTTP Response
+                  Tools: get_weather
+
+Agent Tool get_weather ─► HTTP Request (api…/{{payload.city}}) ─► Tool Result
+  parameter city: string, required
+```
+
+A question comes in. In round 1 the model asks for `get_weather({"city":"Hamburg"})`. The Agent hands the message
+to the tool's flow, with the payload replaced by the arguments and the same trace. HTTP Request fetches the
+weather and Tool Result sends it back. In round 2 the model answers in words, and the answer leaves by `out`.
+The debug view shows the whole run as one trace.
+
+**Agent Tool** (trigger)
+
+| Setting | |
+|---|---|
+| Tool name | What the model calls it: a letter or `_` first, then letters, digits, `_` or `-`, 64 at most (every provider takes it). |
+| Description | What the model reads to choose it. |
+| Parameters | Rows of name, type, required, description: the JSON Schema the model is given. Arguments are checked before the flow runs; a call that does not fit is answered to the model in words, and the flow never runs. |
+| Time limit | 60 s unless set (at most 1 hour). After it the model is told the tool gave no result within that time. |
+| Also from other namespaces | Ticked, Agents in other namespaces can pick it. |
+
+Trigger it by hand to run one call with typed arguments.
+
+**Tool Result** answers the call its message carries, then sends the message on by `answered`, or by
+`nobody-waiting` when no Agent waits for it any more (the Agent gave up, or the message came from no Agent).
+*Result* (default `payload`) is what goes back, *Send as* auto, text or JSON. *This is an error* (never, always,
+when a path is true) makes the model read it as an error: wire a node's error output into a Tool Result set to
+*always*, and the model reads the error's words. *Largest result* (64 KB unless set, at most 1,024 KB) cuts a
+longer result, and the model is told: "(cut at 64.0 KB of 8.0 MB)".
+
+**Agent**
+
+| Setting | |
+|---|---|
+| Provider, Model, System prompt, Prompt, Messages path | As LLM Completion. *Messages path* reads an earlier conversation in. |
+| Tools | The Agent Tools it may use, kept by node id (a renamed tool keeps working). |
+| Most rounds | 10 unless set. One round is one model call. |
+| Time limit | 300 s unless set: the whole run, tool waits included. |
+| Token budget | Optional: stops after the round that passes it. |
+| Answer as, Temperature, Max tokens, Reasoning effort, Other parameters | As LLM Completion. |
+| Workers | How many runs it does at once, 16 unless set; more wait in its inbox. A run holds one worker while its tools work. |
+
+On `out`: `{answer, rounds, toolCalls: [{round, tool, arguments, result or error, ms}], usage, model, messages}`.
+`messages` is the conversation including this run, for the next turn: keep it where you like (context, a store)
+and give it back by *Messages path*. A run that reaches a bound (rounds, time, tokens) leaves by the error output
+in words, with the tool calls so far.
+
+**What the model is told, in words.** A tool's error is a result, so one failing tool does not end the run. So
+are "no result within 60 s", "may have been carried out; its result was lost" and "no room in this server's
+working memory" for a result that does not fit. The model decides what to do next.
+
+**Never called twice.** A tool call is handed over once and never sent again by the Agent or the engine: a tool may
+already have acted. A run cut short by a deploy, a stop or a reset is not run again; its message leaves by the error
+output in words.
+
+**Several calls in one round** go out together (up to 16) and are told apart by their call id, since they share
+the run's trace.
+
+**Memory.** Each result is held in the server's working memory from the moment it arrives, and the conversation is
+held for the run and grown before each model call, with the request's own copy. When the memory is short, a result
+that does not fit is told to the model in words, or the run ends in words; the server is never stopped by it.
+Under heavy load a round may end only at its tools' time limit.
+
+**How each API style is sent tools** (checked against each provider's API reference):
+
+| | openai | anthropic | gemini | bedrock |
+|---|---|---|---|---|
+| Tools offered | `tools[].function` (`parameters`) | `tools[]` (`input_schema`) | `tools[].functionDeclarations` (`parametersJsonSchema`) | `toolConfig.tools[].toolSpec` (`inputSchema.json`) |
+| A call | `tool_calls[]` (arguments as JSON text) | `tool_use` block | `functionCall` part | `toolUse` block |
+| A result | `role: tool` message, `tool_call_id` | `tool_result` block, `is_error` | `functionResponse` part, `output` or `error` | `toolResult` block, `status: error` for an error |
+
+The model's own turn is sent back as it came: Anthropic thinking blocks, Gemini thought signatures and DeepSeek
+reasoning, which some providers need for the next round.
+
+**Not yet tried against a real provider.** The Agent was tested only against stand-in model servers answering in
+each API style's shapes (openai, anthropic, gemini, bedrock), and in flows on a real Modcron engine with Agent
+Tool flows; no real model has picked a tool yet.
+
 ## Upgrading from standard nodes before 0.5
 
 Standard nodes 0.5 no longer have the LLM node. Flows made with it keep running once this plugin is installed:
@@ -148,7 +239,8 @@ LLM Completion against the same address.
 None of the providers yet. Every API style and endpoint was tested only against stand-in servers answering with
 the shapes in each provider's API reference: OpenAI chat completions, Anthropic Messages, Gemini generateContent,
 the Bedrock Converse API with AWS's signing (also checked against AWS's published signing example), and their
-streamed answers, and every speech endpoint, OpenAI Realtime included. The first real sign-ins are yours: please report what differs.
+streamed answers, every speech endpoint, OpenAI Realtime included, and the Agent's tool calls and results in
+all four API styles. The first real sign-ins are yours: please report what differs.
 
 Using a provider is between you and it; its terms: [OpenAI](https://openai.com/policies/),
 [Azure OpenAI](https://learn.microsoft.com/en-us/legal/cognitive-services/openai/code-of-conduct),

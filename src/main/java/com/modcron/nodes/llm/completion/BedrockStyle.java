@@ -41,6 +41,10 @@ final class BedrockStyle implements Style {
     ArrayNode messages = F.arrayNode();
     int doc = 0;
     for (Call.Turn t : c.turns()) {
+      if (t.raw() != null) {
+        messages.add(t.raw());
+        continue;
+      }
       if (t.role().equals("system")) {
         append(system, t.text());
         continue;

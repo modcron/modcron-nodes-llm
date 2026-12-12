@@ -30,10 +30,23 @@ record Call(
     SCHEMA
   }
 
-  /** One turn of the conversation: text, and media from attachments. */
-  record Turn(String role, String text, List<Media> media) {
+  /**
+   * One turn of the conversation: text, and media from attachments. {@code raw}, when set, is the
+   * turn already in the API style's own shape (an Agent's tool calls and results, or a reply sent
+   * back as it came, with the provider's replay data): it is sent as it is.
+   */
+  record Turn(String role, String text, List<Media> media, JsonNode raw) {
     Turn(String role, String text) {
-      this(role, text, List.of());
+      this(role, text, List.of(), null);
+    }
+
+    Turn(String role, String text, List<Media> media) {
+      this(role, text, media, null);
+    }
+
+    /** A turn in the API style's own shape, sent as it is. */
+    static Turn raw(String role, JsonNode raw) {
+      return new Turn(role, "", List.of(), raw);
     }
   }
 

@@ -37,6 +37,10 @@ final class GeminiStyle implements Style {
     StringBuilder system = new StringBuilder(c.system() == null ? "" : c.system());
     ArrayNode contents = o.putArray("contents");
     for (Call.Turn t : c.turns()) {
+      if (t.raw() != null) {
+        contents.add(t.raw());
+        continue;
+      }
       if (t.role().equals("system")) {
         if (!system.isEmpty()) {
           system.append("\n\n");

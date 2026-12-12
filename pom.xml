@@ -23,7 +23,7 @@
     <!-- The Modcron build (Maven version) whose Node API the plugins compile against; the server provides it
          and Jackson at run time. The plugins need Node API 0.5 or newer (the kit's host.httpClient(TlsTrust),
          host.simulating(), MULTISELECT). -->
-    <modcron.node-api.version>0.8.0</modcron.node-api.version>
+    <modcron.node-api.version>0.10.0</modcron.node-api.version>
     <!-- The Modcron build whose engine and test harness the tests run on (not the Node API). -->
     <modcron.version>0.3.0-SNAPSHOT</modcron.version>
     <!-- The plugin kit, shaded into each plugin jar and relocated under the plugin's own package. -->
@@ -184,6 +184,24 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <excludes><exclude>**/*SmallHeapTest.java</exclude></excludes>
+        </configuration>
+        <executions>
+          <!-- Checks at a small server's working memory: their own JVM, 128 MB heap, the image's
+               collector (Serial). -->
+          <execution>
+            <id>small-heap</id>
+            <goals><goal>test</goal></goals>
+            <configuration>
+              <excludes combine.self="override"/>
+              <includes><include>**/*SmallHeapTest.java</include></includes>
+              <forkCount>1</forkCount>
+              <reuseForks>false</reuseForks>
+              <argLine>-Xmx128m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djdk.http.auth.tunneling.disabledSchemes=none</argLine>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <!-- The plugin descriptor: manifest entries written from this pom at every build, so the plugin

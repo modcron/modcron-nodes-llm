@@ -37,6 +37,10 @@ final class AnthropicStyle implements Style {
     }
     ArrayNode messages = F.arrayNode();
     for (Call.Turn t : c.turns()) {
+      if (t.raw() != null) {
+        messages.add(t.raw());
+        continue;
+      }
       if (t.role().equals("system")) {
         append(system, t.text());
         continue;

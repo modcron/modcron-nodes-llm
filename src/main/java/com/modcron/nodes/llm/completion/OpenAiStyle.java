@@ -28,6 +28,10 @@ final class OpenAiStyle implements Style {
       messages.addObject().put("role", "system").put("content", c.system());
     }
     for (Call.Turn t : c.turns()) {
+      if (t.raw() != null) {
+        messages.add(t.raw());
+        continue;
+      }
       ObjectNode m = messages.addObject().put("role", t.role());
       if (t.media().isEmpty()) {
         m.put("content", t.text());
