@@ -97,16 +97,18 @@ tools: you pick them in the Agent's *Tools* list.
 **A worked example: a chat that can look up the weather.**
 
 ```
-HTTP In /chat ─► Agent ─► HTTP Response
-                  Tools: get_weather
+HTTP In /chat (Reply: connector) ─► Agent ──┐
+                  Tools: get_weather        └─► HTTP In's reply connector
 
 Agent Tool get_weather ─► HTTP Request (api…/{{payload.city}}) ─► Tool Result
   parameter city: string, required
 ```
 
-A question comes in. In round 1 the model asks for `get_weather({"city":"Hamburg"})`. The Agent hands the message
+HTTP In answers through its reply connector (*Reply: connector*, what a new HTTP In gets): the Agent's `out` is wired
+back to it, and *Answer body* `{{payload.answer}}` sends the model's words. A question comes in. In round 1 the model asks for `get_weather({"city":"Hamburg"})`. The Agent hands the message
 to the tool's flow, with the payload replaced by the arguments and the same trace. HTTP Request fetches the
-weather and Tool Result sends it back. In round 2 the model answers in words, and the answer leaves by `out`.
+weather and Tool Result sends it back. In round 2 the model answers in words, and the answer leaves by `out`
+and goes back to the caller.
 The debug view shows the whole run as one trace.
 
 **Agent Tool** (trigger)
