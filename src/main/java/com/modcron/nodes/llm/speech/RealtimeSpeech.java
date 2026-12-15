@@ -46,7 +46,6 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "openai-realtime-speech",
     name = "OpenAI Realtime Speech",
-    shortName = "Realtime",
     category = "llm",
     icon = "waveform",
     simulateSafe = true,

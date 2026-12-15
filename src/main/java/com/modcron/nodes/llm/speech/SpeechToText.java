@@ -34,7 +34,6 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "speech-to-text",
     name = "Speech to Text",
-    shortName = "STT",
     category = "llm",
     icon = "microphone",
     simulateSafe = true,
