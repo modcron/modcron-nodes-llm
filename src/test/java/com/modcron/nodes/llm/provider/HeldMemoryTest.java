@@ -12,10 +12,11 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 class HeldMemoryTest {
+  /** The engine's words for a refusal while another node holds the memory (copied: no harness holds a second one). */
   static final String SERVER_WORDS =
-      "stt in flow f asked for 0.0 MiB of working memory; 20.0 MiB is held by tts in flow f, given"
-          + " alone past the 16.0 MiB share. Try again when they finish, or give the server more memory"
-          + " (a larger container, or -Xmx).";
+      "'stt' in flow 'f' asked for 1.0 MB of working memory; 20 MB is held by 'tts' in flow 'f',"
+          + " given alone past the 16 MB share. Try again when they finish, or give the server"
+          + " more memory (a larger container; with -Xmx, a larger heap).";
 
   /** A server with no room at all. */
   static final NodeMemory FULL =
@@ -39,7 +40,7 @@ class HeldMemoryTest {
   @Test
   void afterASendTheServersWordsLoseTheirAdviceToTryAgain() {
     String w = HeldMemory.afterSent(new Overloaded(SERVER_WORDS));
-    assertThat(w).doesNotContainIgnoringCase("try again").contains("held by tts").contains("Give the server more memory");
+    assertThat(w).doesNotContainIgnoringCase("try again").contains("held by 'tts'").contains("Give the server more memory");
   }
 
   @Test
