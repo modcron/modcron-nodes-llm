@@ -99,7 +99,7 @@ public final class TwoAtTheLimit {
               Recording.class,
               Text.class,
               Words.class)) {
-        System.out.println("Working memory: " + (server.workBytes() >> 20) + " MiB");
+        System.out.println("Working memory: " + (server.workBytes() >> 20) + " MB");
         server.service(
             "openai",
             new LlmProvider("openai", null, fake.base() + "/v1", Stand.KEY, null, null, null, null, null));

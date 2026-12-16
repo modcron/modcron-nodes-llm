@@ -185,7 +185,7 @@ class ToolResultSmallHeapTest {
             endings.add(ms + " ms, answer: " + got.payload().path("answer").asString());
           }
         }
-        System.out.println(runs + " runs × 16 results of " + kib + " KiB, how they ended:");
+        System.out.println(runs + " runs × 16 results of " + kib + " KB, how they ended:");
         endings.forEach(e -> System.out.println("  " + e));
         assertThat(endings).as("all runs ended").hasSize(runs);
         // every request that carried results carried each whole, or in words why not

@@ -57,7 +57,7 @@ public final class RealtimeTwoAtTheLimit {
       try (SmallServer server =
           SmallServer.start(
               RealtimeSpeech.class, LlmProvider.class, Say.class, TwoAtTheLimit.Words.class)) {
-        System.out.println("Working memory: " + (server.workBytes() >> 20) + " MiB");
+        System.out.println("Working memory: " + (server.workBytes() >> 20) + " MB");
         server.service(
             "openai", new LlmProvider("openai", null, ws.base(), Stand.KEY, null, null, null, null, null));
         for (String n : new String[] {"a", "b"}) {
