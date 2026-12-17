@@ -32,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "agent-tool",
     name = "Agent Tool",
-    category = "triggers",
+    category = "ai",
     icon = "tool",
     replyConnector = true,
     description =

@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "agent",
     name = "Agent",
-    category = "llm",
+    category = "ai",
     icon = "robot",
     simulateSafe = false,
     workers = 16, // each run waits on its worker while its tools work (one worker per run)

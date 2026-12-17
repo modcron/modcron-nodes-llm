@@ -31,7 +31,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @NodeType(
     id = "tool-result",
     name = "Tool Result",
-    category = "llm",
+    category = "ai",
     icon = "tool",
     outputs = {"answered", "nobody-waiting"},
     description =

@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "llm",
     name = "LLM (before 0.5)",
-    category = "general",
+    category = "ai",
     icon = "sparkles",
     simulateSafe = false,
     description =

@@ -35,7 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "llm-completion",
     name = "LLM Completion",
-    category = "llm",
+    category = "ai",
     icon = "sparkles",
     simulateSafe = false,
     streamOutputs = {LlmCompletion.REPLY},

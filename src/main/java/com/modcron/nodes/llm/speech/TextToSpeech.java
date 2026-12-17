@@ -38,7 +38,7 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "text-to-speech",
     name = "Text to Speech",
-    category = "llm",
+    category = "ai",
     icon = "speakerphone",
     simulateSafe = true,
     streamOutputs = {"audio"},
