@@ -139,10 +139,10 @@ public final class StreamCall implements AutoCloseable {
         } catch (java.util.concurrent.ExecutionException x) {
           Throwable cause = x.getCause();
           if (cause instanceof java.net.ConnectException c) {
-            throw new NodeError(scrub(e, "Could not reach " + uri.getHost() + ": " + c.getMessage()), c);
+            throw new NodeError(scrub(e, "Could not reach " + uri.getHost() + (uri.getPort() < 0 ? "" : ":" + uri.getPort()) + ": " + com.modcron.kit.Why.of(c)), c);
           }
           throw new NodeError(
-              scrub(e, "The call failed: " + (cause == null ? x.getMessage() : cause.getMessage()))
+              scrub(e, "The call failed: " + com.modcron.kit.Why.of(cause == null ? x : cause))
                   + "; the request may or may not have been carried out (not repeated)",
               cause == null ? x : cause);
         } catch (InterruptedException ie) {

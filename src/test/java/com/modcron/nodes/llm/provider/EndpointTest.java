@@ -38,7 +38,8 @@ class EndpointTest {
   @Test
   void whatCannotWorkIsRefusedInWordsNamingTheServiceAndNoKey() {
     assertThatThrownBy(() -> Endpoint.of("work", p("anthropic", null, null, null)))
-        .hasMessage("The LLM provider service 'work' has no API key, which Anthropic needs");
+        .isInstanceOf(com.modcron.kit.NotSetUp.class)
+        .hasMessage("Anthropic is not set up yet: the provider service 'work' needs its API key.");
     assertThatThrownBy(() -> Endpoint.of("work", p("custom", "openai", null, null)))
         .hasMessageContaining("needs a base URL");
     assertThatThrownBy(() -> Endpoint.of("work", p("azure-openai", null, null, "k")))

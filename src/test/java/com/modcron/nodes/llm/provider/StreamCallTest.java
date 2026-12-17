@@ -97,6 +97,30 @@ class StreamCallTest {
   }
 
   @Test
+  void aProviderNothingAnswersAtIsSaidWithItsAddressAndNoJavaName() {
+    try (NodeHarness h = node("k")) {
+      String address = fake.base().replace("http://", "");
+      fake.close(); // nothing listens there now
+      h.send("{}");
+      String what = h.nextError().error().what();
+      assertThat(what).contains("Could not reach " + address + ": the connection was refused")
+          .doesNotContain("Exception");
+    }
+  }
+
+  @Test
+  void aProviderThatDropsTheConnectionIsSaidInWordsAndNeverWithAJavaName() {
+    fake.on("POST", "/v1/stream", s -> Answer.dropped());
+    try (NodeHarness h = node("k")) {
+      h.send("{}");
+      assertThat(h.nextError().error().what())
+          .startsWith("The call failed: the connection was closed before it answered")
+          .doesNotContain("Exception")
+          .doesNotContain("java.");
+    }
+  }
+
+  @Test
   void aProviderThatGoesSilentIsGivenUpInWords() {
     fake.on("POST", "/v1/stream", s -> Answer.silent());
     try (NodeHarness h = node("k")) {

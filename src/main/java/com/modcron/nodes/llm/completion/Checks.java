@@ -17,9 +17,7 @@ final class Checks {
 
   static List<Problem> validate(LlmCompletion.Config c) {
     List<Problem> p = new ArrayList<>();
-    if (blank(c.provider())) {
-      p.add(Problem.error("provider", "Choose an LLM provider service."));
-    }
+    // (the provider is a required service field: the server says "Choose … service." once)
     if (blank(c.model())) {
       p.add(Problem.error("model", "A model is required."));
     }

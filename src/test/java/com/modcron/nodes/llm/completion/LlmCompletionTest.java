@@ -361,4 +361,14 @@ class LlmCompletionTest {
     c.putAll(over);
     return JSON.convertValue(c, LlmCompletion.Config.class);
   }
+
+  @Test
+  void aNodeWithNoProviderGetsOneLineAboutItFromTheDraftCheck() {
+    Throwable refused =
+        org.assertj.core.api.Assertions.catchThrowable(
+            () -> NodeHarness.of(LlmCompletion.class).config(Map.of("provider", "", "model", "m", "userPrompt", "hi")).start());
+    String said = String.valueOf(refused == null ? null : refused.getMessage());
+    // the server's own line only: the node adds no second "Choose … service" of its own
+    assertThat(said.split("Choose an? ", -1)).as("said once: " + said).hasSize(2);
+  }
 }

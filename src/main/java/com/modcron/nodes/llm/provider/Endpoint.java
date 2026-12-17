@@ -93,7 +93,8 @@ public record Endpoint(
         }
       }
     } else if (key == null && !(style == ApiStyle.OPENAI && KEY_OPTIONAL.contains(preset))) {
-      throw new NodeError(named + " has no API key, which " + preset.label() + " needs");
+      throw new com.modcron.kit.NotSetUp(
+          preset.label() + " is not set up yet: the provider service '" + service + "' needs its API key.");
     }
     for (String s : new String[] {key, keyId, secret, session}) {
       if (s != null && s.chars().anyMatch(c -> c < ' ' || c == 127 || c == ' ')) {

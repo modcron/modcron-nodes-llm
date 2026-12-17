@@ -195,10 +195,12 @@ public class LlmOld implements ProcessNode<LlmOld.Config> {
   @Override
   public List<Problem> validate(Config c, DraftView draft) {
     List<Problem> out = new ArrayList<>();
+    if (c.endpoint() == null || c.endpoint().isBlank()) {
+      out.add(Problem.error("endpoint", "Choose an LLM endpoint service."));
+    }
     for (Problem p : Checks.validate(asCompletion(c, false))) {
       String old = p.field() == null ? null : OLD_FIELD.getOrDefault(p.field(), p.field());
-      String words = "provider".equals(p.field()) ? "Choose an LLM endpoint service." : p.message();
-      out.add(new Problem(p.severity(), old, words, p.line(), p.column()));
+      out.add(new Problem(p.severity(), old, p.message(), p.line(), p.column()));
     }
     if (c.retries() != null && (c.retries() < 0 || c.retries() > 10)) {
       out.add(Problem.error("retries", "Retries is 0 to 10."));
