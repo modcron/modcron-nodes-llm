@@ -231,6 +231,9 @@ final class GeminiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
   /** The request: the instruction, then the audio as base64, streamed from the attachment. */
   private static Base64Body body(SpeechToText.Hear hear, String model) {
     String instruction = hear.prompt() != null ? hear.prompt() : TRANSCRIBE;
+    if (!hear.keywords().isEmpty()) {
+      instruction += " " + Keywords.sentence("These words may occur: ", hear.keywords());
+    }
     if (hear.language() != null) {
       instruction += " The speech is in the language with the code '" + hear.language() + "'.";
     }

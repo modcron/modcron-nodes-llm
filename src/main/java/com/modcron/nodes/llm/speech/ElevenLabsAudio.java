@@ -137,6 +137,7 @@ final class ElevenLabsAudio implements TextToSpeech.Speaker, SpeechToText.Transc
 
   @Override
   public Call plan(SpeechToText.Hear hear) throws NodeError {
+    Keywords.checkElevenLabs(hear.keywords());
     return new Call("/v1/speech-to-text", hear.model() == null ? DEFAULT_STT_MODEL : hear.model());
   }
 
@@ -146,15 +147,18 @@ final class ElevenLabsAudio implements TextToSpeech.Speaker, SpeechToText.Transc
     Multipart form =
         Multipart.form()
             .field("model_id", plan.model())
-            .field("language_code", hear.language())
-            // each word's timestamps only when the raw answer is kept: they take 25 times the text
-            .field("timestamps_granularity", hear.keepRaw() ? "word" : "none")
-            .file(
-                "file",
-                OpenAiAudio.fileName(audio, hear.type()),
-                hear.type(),
-                audio.size(),
-                audio::openStream);
+            .field("language_code", hear.language());
+    for (String keyterm : hear.keywords()) {
+      form.field("keyterms", keyterm);
+    }
+    // each word's timestamps only when the raw answer is kept: they take 25 times the text
+    form.field("timestamps_granularity", hear.keepRaw() ? "word" : "none")
+        .file(
+            "file",
+            OpenAiAudio.fileName(audio, hear.type()),
+            hear.type(),
+            audio.size(),
+            audio::openStream);
     KitRequest r = c.post(plan.path(), form).timeout(hear.timeout());
     try (KitAnswer a = c.send(r)) {
       JsonNode j = a.json();

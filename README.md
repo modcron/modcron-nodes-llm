@@ -208,6 +208,12 @@ LLM Completion against the same address.
   from the message that goes on unless *Keep the audio* is on. Uploads are streamed from the attachment. Before
   the upload, the node sets aside the memory to read the longest transcript the recording could bring, so a
   transcript is never lost once the recording is sent; if the server cannot give it, nothing is sent.
+- **Words to get right** (Speech to Text) are names, product names and technical terms the transcript should get
+  right, one per line, each provider getting them its own way: ElevenLabs as `keyterms` (at most 1000, each at most 50 characters and 5
+  words, none with `< > { } [ ] \`), Mistral as `context_bias`, OpenAI's gpt-transcribe as `keywords`. For other
+  OpenAI models, Groq and compatible servers they are added to the prompt after its own text (those models take
+  a prompt of at most 224 tokens), and for Gemini to the instruction. A limit a provider states is checked
+  before anything is sent. Empty: the request is the same as without the field.
 - **OpenAI Realtime Speech** speaks text through OpenAI's Realtime API, one WebSocket session per message. A
   voice model is not a reader: it usually says the text as written, but may change, add or leave out words. The
   node compares OpenAI's transcript with the text and writes `match` (1: every word) and the differences;

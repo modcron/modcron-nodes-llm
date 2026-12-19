@@ -108,6 +108,12 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
                       + " use {{path}}.")
           String prompt,
       @Field(
+              label = "Words to get right",
+              kind = FieldKind.MULTILINE,
+              templates = true,
+              help = SpeechHelp.KEYWORDS)
+          String keywords,
+      @Field(
               label = "Keep the raw answer",
               kind = FieldKind.BOOLEAN,
               defaultValue = "false",
@@ -146,6 +152,7 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
       String model,
       String language,
       String prompt,
+      List<String> keywords,
       boolean keepRaw,
       Duration timeout) {}
 
@@ -204,6 +211,9 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
     }
     Duration timeout = Duration.ofSeconds(c.timeoutSeconds() == null ? DEFAULT_TIMEOUT : c.timeoutSeconds());
     String prompt = TextToSpeech.blank(c.prompt()) ? null : Path.render(c.prompt(), in).strip();
+    String words = TextToSpeech.blank(c.keywords()) ? null : Path.render(c.keywords(), in);
+    Keywords.requireRoom(words, host);
+    List<String> keywords = Keywords.parse(words);
     // The answer's memory is held from before the upload: once the recording is sent, the
     // transcript is read from what is held; a transcript larger than ANSWER_ROOM waits up to the
     // time limit for more. Never refused at once for memory after the upload.
@@ -220,6 +230,7 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
               TextToSpeech.trimmed(c.model()),
               TextToSpeech.trimmed(c.language()),
               TextToSpeech.blank(prompt) ? null : prompt,
+              keywords,
               Boolean.TRUE.equals(c.keepRaw()),
               timeout);
       Transcriber t = transcriber(client);
@@ -268,7 +279,7 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
       HeldMemory memory, Attachment audio, long perSecond, Hear hear, NodeHost<?> host, Duration timeout)
       throws NodeError {
     long bound = answerBound(audio.size(), perSecond);
-    long need = toRead(bound);
+    long need = toRead(bound) + Keywords.memory(hear.keywords());
     long share = host.memory().share();
     if (share > 0 && need > share) {
       throw new NodeError(

@@ -196,7 +196,32 @@ final class OpenAiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
               + "; OpenAI transcribes files up to 25 MB. Split or compress the audio first, or"
               + " use ElevenLabs, which takes larger files");
     }
+    keywordsFor(hear, model);
     return new SpeechToText.Transcriber.Call("/audio/transcriptions", model);
+  }
+
+  /** OpenAI's gpt-transcribe takes keywords as a list of their own. */
+  private boolean takesKeywordList(String model) {
+    return openAi() && model.startsWith("gpt-transcribe");
+  }
+
+  /**
+   * How the keywords go: Mistral and gpt-transcribe get a list of their own (checked here); other
+   * models get them in the prompt, which Whisper-style models limit to 224 tokens. Refuses in
+   * words, sending nothing.
+   *
+   * @return the prompt to send
+   */
+  private String keywordsFor(SpeechToText.Hear hear, String model) throws NodeError {
+    if (hear.keywords().isEmpty() || mistral()) {
+      return hear.prompt();
+    }
+    if (takesKeywordList(model)) {
+      Keywords.checkOpenAi(hear.keywords());
+      return hear.prompt();
+    }
+    boolean limited = !openAi() || model.toLowerCase(Locale.ROOT).startsWith("whisper");
+    return Keywords.intoPrompt(hear.prompt(), hear.keywords(), openAi() ? "OpenAI" : c.endpoint().service(), limited);
   }
 
   @Override
@@ -208,8 +233,15 @@ final class OpenAiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
             .file("file", fileName(audio, hear.type()), hear.type(), audio.size(), audio::openStream)
             .field("model", plan.model())
             .field("language", hear.language())
-            .field("prompt", hear.prompt())
+            .field("prompt", keywordsFor(hear, plan.model()))
             .field("response_format", "json");
+    for (String keyword : hear.keywords()) {
+      if (mistral()) {
+        form.field("context_bias", keyword);
+      } else if (takesKeywordList(plan.model())) {
+        form.field("keywords[]", keyword);
+      }
+    }
     KitRequest r = c.post(plan.path(), form).timeout(hear.timeout());
     try (KitAnswer a = c.send(r)) {
       JsonNode j = a.json();
@@ -231,8 +263,30 @@ final class OpenAiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
       }
       return out;
     } catch (CallFailed f) {
-      throw retired(f, plan.model(), RETIRED_STT);
+      throw refusedWords(f, hear, plan.model());
     }
+  }
+
+  /**
+   * Mistral's 400 when words to get right were sent, said with the field named (the audio and the
+   * words together may be too long for the model), its own words kept; otherwise as {@link
+   * #retired}.
+   */
+  private NodeError refusedWords(CallFailed f, SpeechToText.Hear hear, String model) {
+    if (mistral()
+        && !hear.keywords().isEmpty()
+        && f.kind() == CallFailed.Kind.REFUSED
+        && f.status() == 400) {
+      String said = f.getMessage() == null ? "" : f.getMessage().replace('\n', ' ');
+      return new NodeError(
+          "Mistral refused the request with the words to get right sent as context_bias ("
+              + hear.keywords().size()
+              + " entries); nothing was transcribed. Shorten the words to get right or the"
+              + " recording. Mistral said: "
+              + said,
+          f);
+    }
+    return retired(f, model, RETIRED_STT);
   }
 
   @Override
