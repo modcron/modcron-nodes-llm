@@ -19,8 +19,8 @@ import java.util.stream.IntStream;
  * The words-to-get-right limit test's work, run by {@link WordsLimitTest} in a JVM of its own at
  * 128 MB, in a real engine with working memory sized as a server sizes it: two Speech to Text nodes
  * at once, each with its words and prompt taken from the message ({{path}}): (a) ElevenLabs with
- * 1000 keyterms of 50 characters, (b) an OpenAI model that has no list of its own, with a million
- * characters of words and a 100 000-character prompt (the text, the parsed list and the prompt copy
+ * 1000 keyterms of 50 characters, (b) an OpenAI model that has no list of its own, with 3 million
+ * characters of words (about 6 MB of working memory, over a third of a node's share) and a 100 000-character prompt (the text, the parsed list and the prompt copy
  * are held together). Each must end in a transcript or in words, never an exit. Exits 0 when both
  * arrived, ElevenLabs' as a transcript.
  */
@@ -44,7 +44,7 @@ public final class TwoWithWordsAtTheLimit {
                 .mapToObj(i -> String.format("%050d", i))
                 .collect(Collectors.joining("\n"));
       } else {
-        words = IntStream.range(0, 50_000).mapToObj(i -> String.format("word-%015d", i)).collect(Collectors.joining("\n"));
+        words = IntStream.range(0, 150_000).mapToObj(i -> String.format("word-%015d", i)).collect(Collectors.joining("\n"));
       }
       String prompt = "p".repeat(100_000);
       Thread.ofVirtual()

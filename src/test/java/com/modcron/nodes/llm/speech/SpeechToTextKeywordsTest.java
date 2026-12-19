@@ -421,4 +421,31 @@ class SpeechToTextKeywordsTest {
     }
     assertThat(s.fake.seen()).isEmpty();
   }
+
+  @Test
+  void theWordsShareOfTheMemoryHeldForTheAnswerIsCountedToo() {
+    long share = 16L << 20;
+    int n = 1_000_000;
+    while (com.modcron.node.MemoryEstimate.text(n) <= share) {
+      n += 1_000_000;
+    }
+    int hi = n;
+    int lo = n - 1_000_000;
+    while (hi - lo > 1) { // the longest single word whose text alone still fits the share
+      int mid = (lo + hi) >>> 1;
+      if (com.modcron.node.MemoryEstimate.text(mid) <= share) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    String fits = "a".repeat(lo);
+    try (NodeHarness h = Stand.node(SpeechToText.class, s.mistral(), Map.of("keywords", fits)).smallestServer().start()) {
+      h.send(audio(h));
+      // the words fit the share alone (requireRoom lets them by), but with the answer's own
+      // memory held beside them they do not: refused in words naming the recording's transcript
+      assertThat(h.nextError().error().what()).startsWith("Nothing was sent: the transcript of a recording");
+    }
+    assertThat(s.fake.seen()).isEmpty();
+  }
 }
