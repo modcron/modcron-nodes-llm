@@ -39,7 +39,7 @@ class ToolResultSmallHeapTest {
   /** Makes a large result: {"body": 8 MiB of text}. */
   @NodeType(id = "t-big", name = "Big", workers = 32) // results made at once, as a busy server would
   public static class Big implements ProcessNode<Big.Config> {
-    public record Config(@Field(label = "MiB") Integer mib, @Field(label = "KiB") Integer kib) {}
+    public record Config(@Field(label = "MB") Integer mib, @Field(label = "KB") Integer kib) {}
 
     @Override
     public Outputs onMessage(Message in, NodeHost<Config> host) {

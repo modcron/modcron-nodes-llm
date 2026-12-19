@@ -131,6 +131,6 @@ class EventStreamTest {
     CRC32 c = new CRC32();
     c.update(b.array(), 0, 8);
     b.putInt((int) c.getValue());
-    assertThatThrownBy(() -> of(b.array()).next()).hasMessageContaining("larger than 1 MiB");
+    assertThatThrownBy(() -> of(b.array()).next()).hasMessageContaining("larger than 1 MB");
   }
 }

@@ -83,6 +83,6 @@ class SseTest {
   @Test
   void anEventOverOneMebibyteIsRefusedInWords() {
     String big = "data: " + "x".repeat(Sse.MAX_EVENT + 1) + "\n\n";
-    assertThatThrownBy(() -> read(big)).hasMessage("The provider sent an event larger than 1 MiB in its stream");
+    assertThatThrownBy(() -> read(big)).hasMessage("The provider sent an event larger than 1 MB in its stream");
   }
 }

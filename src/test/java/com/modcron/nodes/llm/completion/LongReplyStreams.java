@@ -84,7 +84,7 @@ public final class LongReplyStreams {
               + (result == null ? r.arrived() : result.path("reply").path("note").asString()));
       if (result == null) fail("no result on out: " + r.arrived());
       if (collected != EVENTS * PAD) fail("not streamed whole");
-      if (result.path("reply").path("textKept").asBoolean(true)) fail("the result says it kept 256 MiB of text");
+      if (result.path("reply").path("textKept").asBoolean(true)) fail("the result says it kept 256 MB of text");
       if (!result.path("reply").path("note").asString().contains("longer than the 10 MB")) fail("the words do not name the length");
     }
     // 3. two long text replies at once (64 MiB of text each, on a 16 MiB share): each keeps its
@@ -112,7 +112,7 @@ public final class LongReplyStreams {
               + (notKept > 0 ? ": " + results.stream().filter(x -> x.path("reply").has("note")).findFirst().orElseThrow().path("reply").path("note").asString() : ""));
       if (results.size() != 2) fail("not both results on out: " + r.arrived());
       if (streamed.size() != 2 || streamed.stream().anyMatch(n -> n != events * PAD)) fail("not both streamed whole: " + streamed);
-      if (notKept != 2) fail("a result says it kept 64 MiB of text");
+      if (notKept != 2) fail("a result says it kept 64 MB of text");
       if (seconds >= 30) fail("they waited for each other: " + seconds + " s (time limit 60 s)");
       if (r.arrived().toString().contains("No byte came")) fail("the words blame the provider: " + r.arrived());
     }

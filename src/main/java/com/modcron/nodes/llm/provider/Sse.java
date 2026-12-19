@@ -91,7 +91,7 @@ public final class Sse {
         } else {
           line.write(b);
           if (++held > MAX_EVENT) {
-            throw new NodeError("The provider sent an event larger than 1 MiB in its stream");
+            throw new NodeError("The provider sent an event larger than 1 MB in its stream");
           }
           if ((held & (STEP - 1)) == 0) {
             count();

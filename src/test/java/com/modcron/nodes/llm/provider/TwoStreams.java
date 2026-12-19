@@ -77,7 +77,7 @@ public final class TwoStreams {
         }
         String what = h.nextError().error().what();
         System.out.println("refused: " + what);
-        if (!what.contains("larger than 1 MiB")) {
+        if (!what.contains("larger than 1 MB")) {
           System.out.println("FAIL");
           System.exit(1);
         }

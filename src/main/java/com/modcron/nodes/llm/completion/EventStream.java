@@ -67,7 +67,7 @@ final class EventStream {
       throw new NodeError("Bedrock's stream is not understood: a message's prelude checksum is wrong");
     }
     if (total > MAX_MESSAGE) {
-      throw new NodeError("Bedrock sent a message larger than 1 MiB in its stream (" + total + " bytes)");
+      throw new NodeError("Bedrock sent a message larger than 1 MB in its stream (" + total + " bytes)");
     }
     if (total < 16 || headersLength > total - 16) {
       throw new NodeError(

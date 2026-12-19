@@ -58,7 +58,7 @@ public final class LongSpeechStream {
       long bytes = result.path("speech").path("bytes").asLong();
       System.out.println(
           "long speech: " + collected + " bytes of pcm passed on, result says " + bytes + ", "
-              + s.sent.get() / (1024 * 1024) + " MiB of events sent; "
+              + s.sent.get() / (1024 * 1024) + " MB of events sent; "
               + (System.nanoTime() - start) / 1_000_000L + " ms");
       if (collected != EVENTS * PCM || bytes != collected) fail("not every byte");
       if (r.indexOf(result) < r.indexOf(r.ended())) fail("the result came before the stream's end");
