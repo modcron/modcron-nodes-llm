@@ -64,9 +64,40 @@ class SpeechToTextTest {
           .contains("Content-Type: audio/ogg")
           .contains("OggS-audio")
           .contains("name=\"model\"\r\n\r\ngpt-transcribe")
-          .contains("name=\"language\"\r\n\r\nen")
+          .contains("name=\"languages[]\"\r\n\r\nen")
+          .doesNotContain("name=\"language\"")
           .contains("name=\"prompt\"\r\n\r\nNames: Modcron");
     }
+  }
+
+  @Test
+  void gptTranscribeGetsTheLanguageAsItsListAndOlderModelsAndOtherServersKeepTheSingleField() throws Exception {
+    s.fake.on("POST", "/v1/audio/transcriptions", r -> Stand.json("openai/transcription.json"));
+    try (NodeHarness h = Stand.node(SpeechToText.class, s.openAi(), Map.of("language", "de")).start()) {
+      h.send(withAudio(h, "a.ogg", "audio/ogg"));
+      h.next("out");
+    }
+    String body = s.fake.seen().getLast().text();
+    assertThat(body).contains("name=\"languages[]\"\r\n\r\nde").doesNotContain("name=\"language\"");
+    for (String model : new String[] {"whisper-1", "gpt-4o-transcribe"}) {
+      try (NodeHarness h =
+          Stand.node(SpeechToText.class, s.openAi(), Map.of("language", "de", "model", model)).start()) {
+        h.send(withAudio(h, "a.ogg", "audio/ogg"));
+        h.next("out");
+      }
+      body = s.fake.seen().getLast().text();
+      assertThat(body).as(model).contains("name=\"language\"\r\n\r\nde").doesNotContain("languages[]");
+    }
+    try (NodeHarness h = Stand.node(SpeechToText.class, s.compatible(), Map.of("language", "de", "model", "m")).start()) {
+      h.send(withAudio(h, "a.ogg", "audio/ogg"));
+      h.next("out");
+    }
+    assertThat(s.fake.seen().getLast().text()).contains("name=\"language\"\r\n\r\nde").doesNotContain("languages[]");
+    try (NodeHarness h = Stand.node(SpeechToText.class, s.openAi(), Map.of()).start()) {
+      h.send(withAudio(h, "a.ogg", "audio/ogg"));
+      h.next("out");
+    }
+    assertThat(s.fake.seen().getLast().text()).doesNotContain("language");
   }
 
   @Test

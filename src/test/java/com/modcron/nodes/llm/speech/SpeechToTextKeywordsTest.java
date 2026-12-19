@@ -389,7 +389,7 @@ class SpeechToTextKeywordsTest {
     assertThat(sameBoundary(seen))
         .contains("name=\"prompt\"\r\n\r\nNames: Modcron\r\n")
         .contains("name=\"model\"\r\n\r\ngpt-transcribe\r\n")
-        .contains("name=\"language\"\r\n\r\nen\r\n")
+        .contains("name=\"languages[]\"\r\n\r\nen\r\n")
         .contains("name=\"response_format\"\r\n\r\njson\r\n");
     assertThat(fields(seen.text(), "prompt")).hasSize(1);
   }

@@ -200,7 +200,10 @@ final class OpenAiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
     return new SpeechToText.Transcriber.Call("/audio/transcriptions", model);
   }
 
-  /** OpenAI's gpt-transcribe takes keywords as a list of their own. */
+  /**
+   * OpenAI's gpt-transcribe takes the words to get right as a list of their own, and the languages
+   * as a list in place of the single language (the two are never sent together).
+   */
   private boolean takesKeywordList(String model) {
     return openAi() && model.startsWith("gpt-transcribe");
   }
@@ -232,7 +235,7 @@ final class OpenAiAudio implements TextToSpeech.Speaker, SpeechToText.Transcribe
         Multipart.form()
             .file("file", fileName(audio, hear.type()), hear.type(), audio.size(), audio::openStream)
             .field("model", plan.model())
-            .field("language", hear.language())
+            .field(takesKeywordList(plan.model()) ? "languages[]" : "language", hear.language())
             .field("prompt", keywordsFor(hear, plan.model()))
             .field("response_format", "json");
     for (String keyword : hear.keywords()) {

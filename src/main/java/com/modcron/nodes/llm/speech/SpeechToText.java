@@ -95,7 +95,8 @@ public class SpeechToText implements ProcessNode<SpeechToText.Config> {
               kind = FieldKind.TEXT,
               help =
                   "Optional. The language spoken, as an ISO 639-1 code such as 'en' or 'de'."
-                      + " Empty: the provider works it out.")
+                      + " Empty: the provider works it out. OpenAI's gpt-transcribe gets it as its"
+                      + " list of languages, with this one in it.")
           String language,
       @Field(
               label = "Prompt",
