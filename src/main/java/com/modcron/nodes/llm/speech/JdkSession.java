@@ -100,14 +100,14 @@ final class JdkSession implements Session {
     if (cause instanceof TimeoutException
         || (cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException))) {
       // the connection may be open and the upgrade sent: only the opening is known not to be done
-      return service + " did not open the session in time (the connection was made)";
+      return service + " did not open the session in time (the text was not sent)";
     }
     String reason = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
     if (cause instanceof ConnectException || cause instanceof HttpConnectTimeoutException) {
       return service + " could not be reached (nothing was sent): " + reason;
     }
     // any other failure may come after the upgrade went out: say what failed, not what was sent
-    return service + " did not open the session: " + reason;
+    return service + " did not open the session (the text was not sent): " + reason;
   }
 
   static String scrub(String text, List<String> secrets) {

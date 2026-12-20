@@ -58,7 +58,7 @@ class JdkSessionOpeningWordsTest {
       accept.interrupt();
       assertThat(e).isInstanceOf(NodeError.class);
       assertThat(e.getMessage())
-          .isEqualTo("Speech service did not open the session in time (the connection was made)");
+          .isEqualTo("Speech service did not open the session in time (the text was not sent)");
     }
   }
 
@@ -80,14 +80,14 @@ class JdkSessionOpeningWordsTest {
   @Test
   void eachWayTheOpeningFailsHasItsOwnWords() {
     assertThat(said(new TimeoutException()))
-        .isEqualTo("Speech service did not open the session in time (the connection was made)");
+        .isEqualTo("Speech service did not open the session in time (the text was not sent)");
     assertThat(said(new ExecutionException(new HttpTimeoutException("request timed out"))))
-        .isEqualTo("Speech service did not open the session in time (the connection was made)");
+        .isEqualTo("Speech service did not open the session in time (the text was not sent)");
     assertThat(said(new ExecutionException(new HttpConnectTimeoutException("connect timed out"))))
         .isEqualTo("Speech service could not be reached (nothing was sent): connect timed out");
     assertThat(said(new ExecutionException(new ConnectException("refused"))))
         .isEqualTo("Speech service could not be reached (nothing was sent): refused");
     assertThat(said(new ExecutionException(new java.io.IOException("reset"))))
-        .isEqualTo("Speech service did not open the session: reset");
+        .isEqualTo("Speech service did not open the session (the text was not sent): reset");
   }
 }
