@@ -2,8 +2,11 @@
 package com.modcron.nodes.llm.speech;
 
 import com.modcron.node.NodeError;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.nio.ByteBuffer;
@@ -81,7 +84,7 @@ final class JdkSession implements Session {
     }
   }
 
-  private static String opening(Exception e, String service) {
+  static String opening(Exception e, String service) {
     Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
     if (cause instanceof WebSocketHandshakeException h && h.getResponse() != null) {
       int status = h.getResponse().statusCode();
@@ -94,12 +97,17 @@ final class JdkSession implements Session {
         default -> service + " refused the session (" + status + ")" + said;
       };
     }
-    if (cause instanceof TimeoutException) {
-      return service + " could not be reached in time (nothing was sent)";
+    if (cause instanceof TimeoutException
+        || (cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException))) {
+      // the connection may be open and the upgrade sent: only the opening is known not to be done
+      return service + " did not open the session in time (the connection was made)";
     }
-    return service
-        + " could not be reached (nothing was sent): "
-        + (cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage());
+    String reason = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+    if (cause instanceof ConnectException || cause instanceof HttpConnectTimeoutException) {
+      return service + " could not be reached (nothing was sent): " + reason;
+    }
+    // any other failure may come after the upgrade went out: say what failed, not what was sent
+    return service + " did not open the session: " + reason;
   }
 
   static String scrub(String text, List<String> secrets) {
