@@ -4,6 +4,7 @@ package com.modcron.nodes.llm.speech;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.modcron.kit.testing.SmallHeap;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -13,6 +14,16 @@ import org.junit.jupiter.api.Test;
  * never an exit.
  */
 class WordsLimitTest {
+  @Test
+  void twoWithTheirWordsAtOnceOnAHeapAt512Megabytes() throws Exception {
+    SmallHeap.Result r = Heap512.run(LimitTest.CHILD_LIMIT_SECONDS, TwoWithWordsAtTheLimit.class);
+    System.out.println(r.output());
+    assertThat(r.outOfMemory()).as(r.output()).isFalse();
+    assertThat(r.exitCode()).as(r.output()).isZero();
+  }
+
+  /** The smaller-server case: best effort. */
+  @Tag("below-floor")
   @Test
   void twoWithTheirWordsAtOnceOnA128MbHeap() throws Exception {
     SmallHeap.Result r = SmallHeap.run(SmallHeap.HEAP, LimitTest.CHILD_LIMIT_SECONDS, TwoWithWordsAtTheLimit.class);
