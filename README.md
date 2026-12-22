@@ -236,7 +236,7 @@ LLM Completion against the same address.
   5.8 MB of wav).
 - A transcript does not count the recording it came from once *Keep the audio* is off: the message's history
   keeps only a description of the removed attachment.
-- Large messages share the server's inbox budget: on a server with little memory a 24 MB recording and 20 MB of
+- Large messages share what all the inboxes may hold in memory: on a server with little memory a 24 MB recording and 20 MB of
   speech may not fit together, and the second is then refused in words.
 - Streamed speech: right after a deploy a stream may be refused in words if the next node hasn't started yet; nothing is sent.
 - Not yet tried against the real services: the tests run against stand-ins with the providers' documented
