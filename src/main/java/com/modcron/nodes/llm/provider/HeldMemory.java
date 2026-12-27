@@ -112,7 +112,6 @@ public final class HeldMemory implements NodeMemory, AutoCloseable {
     }
   }
 
-  /** A part of what is held, or beyond it a reservation of the server's, taken at once. */
   /**
    * Grows what is held by {@code more}: at once if there is room; else what is held is given back
    * and the whole asked for again, waiting while nothing is held. A node holding memory never
