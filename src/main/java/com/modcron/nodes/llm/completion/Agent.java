@@ -260,7 +260,7 @@ public class Agent implements ProcessNode<Agent.Config> {
     try (Conversation room = new Conversation(host)) {
       AgentLoop loop =
           new AgentLoop(
-              api, tools, (call, t, left) -> ask(host, endpoint, c, api, call, t, left), marked, room,
+              api, tools, (call, t, left) -> ask(host, endpoint, api, call, t, left), marked, room,
               new AgentLoop.Bounds(c.rounds(), c.time(), c.tokenBudget()), elapsed(host));
       AgentLoop.Result r;
       try {
@@ -290,7 +290,6 @@ public class Agent implements ProcessNode<Agent.Config> {
   private static JsonNode ask(
       NodeHost<Config> host,
       Endpoint endpoint,
-      Config c,
       ApiStyle api,
       Call call,
       List<ToolTalk.Tool> tools,
