@@ -96,6 +96,35 @@ class RealtimeSpeechTest {
         .endsWith("\n\nHello there, General Kenobi!");
   }
 
+  /**
+   * Sent, a text with half a character failed with a vague cause, or past 16 KB left the session
+   * silent until its time limit.
+   */
+  @Test
+  void aTextWithHalfACharacterIsRefusedBeforeASessionIsOpened() {
+    speaks();
+    String half = "\\ud83d"; // as JSON: the first half of an emoji
+    try (NodeHarness h = node(Map.of()).start()) {
+      h.send("{\"text\":\"Hello " + half + "\"}");
+      assertThat(h.nextError().error().what())
+          .startsWith("Text has half a character at position 7 ")
+          .contains("Nothing was sent");
+      h.send("{\"text\":\"" + "x".repeat(20_000) + half + " more\"}");
+      assertThat(h.nextError().error().what()).startsWith("Text has half a character at position 20001 ");
+      h.send("{\"text\":\"\\ude00 Hello\"}");
+      assertThat(h.nextError().error().what()).startsWith("Text has half a character at position 1 ");
+    }
+    try (NodeHarness h = node(Map.of("style", "{{payload.style}}")).start()) {
+      h.send("{\"text\":\"Hello\",\"style\":\"slowly" + half + "\"}");
+      assertThat(h.nextError().error().what()).startsWith("Style has half a character at position 7 ");
+    }
+    assertThat(ws.handshake).as("no session opened").isEmpty();
+    try (NodeHarness h = node(Map.of()).start()) {
+      h.send("{\"text\":\"Hello \\ud83d\\ude00\"}"); // the whole emoji
+      h.next("out");
+    }
+  }
+
   @Test
   void rawPcmHasNoHeaderAndG711AsksForIt() {
     speaks();

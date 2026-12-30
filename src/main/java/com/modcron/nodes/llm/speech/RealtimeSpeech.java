@@ -240,6 +240,10 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
     if (name.isEmpty()) {
       name = "speech." + format.name();
     }
+    refuseHalfCharacter("Text", text);
+    if (style != null) {
+      refuseHalfCharacter("Style", style);
+    }
     int longest = c.longestSeconds() == null ? DEFAULT_LONGEST : c.longestSeconds();
     Duration idle = Duration.ofSeconds(c.timeoutSeconds() == null ? DEFAULT_IDLE : c.timeoutSeconds());
     Endpoint e = ProviderClient.endpoint(host, c.provider());
@@ -445,6 +449,30 @@ public class RealtimeSpeech implements ProcessNode<RealtimeSpeech.Config> {
     String path = (b.getRawPath() == null ? "" : b.getRawPath().replaceAll("/+$", "")) + "/realtime";
     String query = "model=" + java.net.URLEncoder.encode(model, java.nio.charset.StandardCharsets.UTF_8);
     return URI.create(scheme + "://" + b.getRawAuthority() + path + "?" + query);
+  }
+
+  /**
+   * Refuses half a character (a surrogate without its other half): it cannot be written as UTF-8, and
+   * Java's WebSocket client that meets one past the first part of a message sends that part and then
+   * nothing more on the connection.
+   */
+  private static void refuseHalfCharacter(String field, String text) throws NodeError {
+    for (int i = 0; i < text.length(); i++) {
+      char ch = text.charAt(i);
+      if (!Character.isSurrogate(ch)) {
+        continue;
+      }
+      if (Character.isHighSurrogate(ch) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
+        i++;
+        continue;
+      }
+      throw new NodeError(
+          field
+              + " has half a character at position "
+              + (i + 1)
+              + " (an emoji or another character cut in two), which cannot be sent. Nothing was sent:"
+              + " cut the text between whole characters.");
+    }
   }
 
   static ObjectNode sessionUpdate(Format format, String voice) {
