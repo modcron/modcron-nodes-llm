@@ -64,7 +64,13 @@ final class Help {
 
   static final String FILES =
       "Optional. Files to send as attachments too, one per line, as area:path (for example"
-          + " uploads:scans/invoice.pdf). May use {{path}}. Images and PDFs only.";
+          + " uploads:scans/invoice.pdf). May use {{path}}. Images and PDFs only. A line that is one"
+          + " placeholder, such as {{payload.path}}, and nothing else may give several files, one per"
+          + " line. A line that is empty for a message sends no file. Refused: a value from"
+          + " the message that brings a .. into the path or leaves the end of the path empty"
+          + " ({{vars.x}} and {{secrets.x}} are not checked for these), and a line break inside a"
+          + " path in any other line. A value such as C:/a or //host/a after other text stays inside the"
+          + " folder.";
 
   static final String MEDIA_LIMIT =
       "The most bytes the attachments and files of one call may have together, in MB (default"

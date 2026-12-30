@@ -63,7 +63,10 @@ and an object is merged into an object of the same name field by field. Anything
 
 **Attachments and files** (PNG, JPEG, GIF, WebP, PDF) are sent as base64 written while the request is sent, so an
 image costs no memory beyond the message that carries it; *Largest attachments* (20 MB by default) bounds a call.
-The sent attachments are left off the result unless *Keep sent attachments* is on.
+The sent attachments are left off the result unless *Keep sent attachments* is on. In *Files*, a value from the
+message that brings a `..` into a path, or that leaves the end of a path empty, is refused in words. A line that is one
+placeholder and nothing else (`{{payload.files}}`) may give several files, one per line; in any other line a line break
+inside a path is refused (one at its end is left off).
 
 **Errors in words.** A 429 is waited out as the provider asks (at most 5 tries). A call is never sent again once it
 may have reached the provider; an answer that came but cannot be read says the call was carried out and may have

@@ -65,7 +65,12 @@ final class Media {
       byte[] b = a.bytesDoNotModify();
       out.add(new Call.Media(a.name(), typeOf(a.name(), a.contentType(), b), b));
     }
-    List<String> files = lines(render(c.files(), in));
+    List<String> files;
+    try {
+      files = MessagePath.files("Files", c.files(), in);
+    } catch (IllegalArgumentException e) {
+      throw new NodeError("Bad template: " + e.getMessage(), e);
+    }
     if (files.isEmpty()) {
       return LlmCompletion.reserveBeforeSending(host, 0, 0);
     }
