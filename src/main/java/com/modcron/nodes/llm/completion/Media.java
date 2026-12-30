@@ -11,6 +11,8 @@ import com.modcron.node.Path;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -75,6 +77,7 @@ final class Media {
       return LlmCompletion.reserveBeforeSending(host, 0, 0);
     }
     List<FileRef> refs = new ArrayList<>();
+    List<Long> counted = new ArrayList<>();
     long fileBytes = 0;
     for (String f : files) {
       FileRef r = host.files().file(f);
@@ -88,12 +91,14 @@ final class Media {
         throw tooLarge(limit, r.text());
       }
       refs.add(r);
+      counted.add(size);
     }
     int timeout = c.timeoutSeconds() == null ? 120 : Math.max(1, c.timeoutSeconds());
     MemoryLease lease = LlmCompletion.reserveBeforeSending(host, fileBytes, timeout);
     try {
+      Iterator<Long> sizes = counted.iterator();
       for (FileRef r : refs) {
-        byte[] b = read(r, limit);
+        byte[] b = read(r, sizes.next());
         String name = r.path().substring(r.path().lastIndexOf('/') + 1);
         out.add(new Call.Media(name, typeOf(name, null, b), b));
       }
@@ -104,13 +109,19 @@ final class Media {
     }
   }
 
-  private static byte[] read(FileRef r, long limit) throws NodeError {
+  /**
+   * The file's bytes, read into one array of the size it was counted at: read in pieces and joined,
+   * they would take twice the memory reserved for them.
+   */
+  static byte[] read(FileRef r, long size) throws NodeError {
     try (InputStream s = r.read()) {
-      byte[] b = s.readNBytes((int) Math.min(Integer.MAX_VALUE - 16, limit + 1));
-      if (b.length > limit) {
-        throw tooLarge(limit, r.text());
+      byte[] b = new byte[Math.toIntExact(size)];
+      int n = s.readNBytes(b, 0, b.length);
+      if (n == b.length && s.read() >= 0) {
+        throw new NodeError(
+            r.text() + " grew while it was read. Nothing was sent: send the message again once the file is whole.");
       }
-      return b;
+      return n == b.length ? b : Arrays.copyOf(b, n);
     } catch (IOException e) {
       throw new NodeError("Could not read " + r.text() + ": " + e.getMessage(), e);
     }
