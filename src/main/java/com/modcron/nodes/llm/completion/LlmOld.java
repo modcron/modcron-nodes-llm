@@ -29,6 +29,8 @@ import tools.jackson.databind.node.ObjectNode;
     category = "ai",
     icon = "sparkles",
     simulateSafe = false,
+    palette = false,
+    replacedBy = "llm-completion",
     description =
         "Kept so flows made before the LLM plugin keep running; use LLM Completion for new flows."
             + " It works as LLM Completion with the settings the standard nodes' LLM node saved"

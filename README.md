@@ -191,7 +191,8 @@ LLM Completion against the same address.
 - What differs from the standard node: a 5xx or a time-out is no longer sent again, since the call may have
   reached the provider (a 429 is still waited out), so *Retries* is kept but unused; the result also has
   `thinking` where the provider gives it.
-- For new flows use LLM Completion with an LLM provider service: more settings, attachments and providers.
+- For new flows use LLM Completion with an LLM provider service: more settings, attachments and providers. The
+  two old types are not offered for new nodes and services.
 
 ## Speech
 

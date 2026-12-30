@@ -13,8 +13,10 @@ import com.modcron.node.NodeType;
 import com.modcron.node.Outputs;
 import com.modcron.node.Problem;
 import com.modcron.node.ProcessNode;
+import com.modcron.node.ServiceType;
 import com.modcron.node.TriggerHost;
 import com.modcron.node.TriggerNode;
+import com.modcron.nodes.llm.provider.LlmProvider;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -180,5 +182,16 @@ class OldLlmTest {
   static LlmOld.Config config(boolean jsonOutput, JsonNode schema) {
     return new LlmOld.Config(
         "old-llm", "m", null, "hi", null, null, null, jsonOutput, schema, null, null, null, null, null);
+  }
+
+  /** Both were offered for new flows, beside the types that replace them. */
+  @Test
+  void theOldTypesAreNotOfferedForNewFlowsAndNameWhatReplacesThem() {
+    NodeType node = LlmOld.class.getAnnotation(NodeType.class);
+    assertThat(node.palette()).isFalse();
+    assertThat(node.replacedBy()).isEqualTo(LlmCompletion.class.getAnnotation(NodeType.class).id());
+    ServiceType service = LlmEndpointOld.class.getAnnotation(ServiceType.class);
+    assertThat(service.palette()).isFalse();
+    assertThat(service.replacedBy()).isEqualTo(LlmProvider.class.getAnnotation(ServiceType.class).id());
   }
 }

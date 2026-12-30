@@ -18,6 +18,8 @@ import com.modcron.nodes.llm.provider.LlmProvider;
     id = "llm-endpoint",
     name = "LLM endpoint (before 0.5)",
     icon = "sparkles",
+    palette = false,
+    replacedBy = "llm-provider",
     description =
         "Kept so flows made before the LLM plugin keep running; use LLM Completion for new flows."
             + " An LLM endpoint service as the standard nodes saved it (before 0.5), working as an"
