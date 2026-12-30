@@ -51,6 +51,8 @@ class AnswerMemoryTest {
     Hog.holding = new CountDownLatch(1);
     Hog.took = 0;
     Hog.holdMillis = 2000;
+    Send.timestamped = false;
+    Send.thenHog = false;
   }
 
   @AfterEach
@@ -114,15 +116,38 @@ class AnswerMemoryTest {
 
     static final int RECORDING = 10_000_000;
 
+    /** Whether the recording is one whose transcript with timestamps this server can read beside Hog. */
+    static volatile boolean timestamped;
+
+    /** Whether Hog is let go once the message is sent: before, it could take the memory the message needs. */
+    static volatile boolean thenHog;
+
+    /** The recording's bytes, once sent. */
+    static volatile int recording;
+
+    /** At most {@link #RECORDING}: a larger one than the server can read is refused before it is sent. */
+    private static int size(long share) {
+      int size = RECORDING;
+      while (timestamped
+          && share > 0
+          && SpeechToText.toRead(SpeechToText.answerBound(size, SpeechToText.WORDS_PER_SECOND)) > share / 2) {
+        size -= size / 10;
+      }
+      return size;
+    }
+
     @Override
     public void start(TriggerHost<Config> host) {
+      recording = size(host.memory().share());
       Thread.ofVirtual()
           .start(
-              () ->
-                  host.emit(
-                      "out",
-                      host.newMessage(host.json().objectNode().put("text", "Hello").put("name", "Ada"))
-                          .withAttachment("call.mp3", "audio/mpeg", new byte[RECORDING])));
+              () -> {
+                host.emit(
+                    "out",
+                    host.newMessage(host.json().objectNode().put("text", "Hello").put("name", "Ada"))
+                        .withAttachment("call.mp3", "audio/mpeg", new byte[recording]));
+                if (thenHog) Hog.go.countDown();
+              });
     }
   }
 
@@ -172,6 +197,11 @@ class AnswerMemoryTest {
 
   /** A stand-in answering {@code path} in chunks (no length), once Hog holds all the memory. */
   com.sun.net.httpserver.HttpServer chunked(String path, byte[] body) throws java.io.IOException {
+    return chunked(path, () -> body);
+  }
+
+  com.sun.net.httpserver.HttpServer chunked(String path, java.util.function.Supplier<byte[]> body)
+      throws java.io.IOException {
     var server =
         com.sun.net.httpserver.HttpServer.create(
             new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
@@ -184,7 +214,7 @@ class AnswerMemoryTest {
           ex.getResponseHeaders().add("Content-Type", "application/json");
           ex.sendResponseHeaders(200, 0);
           try (var out = ex.getResponseBody()) {
-            out.write(body);
+            out.write(body.get());
           }
         });
     server.start();
@@ -193,23 +223,30 @@ class AnswerMemoryTest {
 
   @Test
   void aTimestampedTranscriptOfMegabytesIsReadWhileAnotherNodeHoldsTheMemory() throws Exception {
-    // ElevenLabs with the raw answer kept: each word's timestamps, 3 MB of them
-    StringBuilder words = new StringBuilder();
-    while (words.length() < 3_000_000) {
-      words.append("{\"text\":\"word\",\"start\":1.25,\"end\":1.5,\"type\":\"word\"},");
-    }
-    words.setLength(words.length() - 1);
-    byte[] body =
-        ("{\"text\":\"Imagine\",\"language_code\":\"eng\",\"words\":[" + words + "]}")
-            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    var server = chunked("/v1/speech-to-text", body);
+    // ElevenLabs with the raw answer kept: each word's timestamps, 3 MB of them, or on a small
+    // server as many as the recording it can take may bring
+    Send.timestamped = true;
+    String word = "{\"text\":\"word\",\"start\":1.25,\"end\":1.5,\"type\":\"word\"}";
+    java.util.function.IntSupplier count =
+        () ->
+            (int)
+                ((Math.min(3_000_000, SpeechToText.answerBound(Send.recording, SpeechToText.WORDS_PER_SECOND)) - 100)
+                    / (word.length() + 1));
+    var server =
+        chunked(
+            "/v1/speech-to-text",
+            () ->
+                ("{\"text\":\"Imagine\",\"language_code\":\"eng\",\"words\":["
+                        + String.join(",", java.util.Collections.nCopies(count.getAsInt(), word))
+                        + "]}")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     try {
       base = "http://127.0.0.1:" + server.getAddress().getPort();
       preset = "elevenlabs";
       JsonNode p = run(SpeechToText.class, "speech-to-text", Map.of("keepRaw", true));
       assertThat(p.path("refused").asString("")).isEmpty();
       assertThat(p.path("transcript").path("text").asString()).isEqualTo("Imagine");
-      assertThat(p.path("transcript").path("raw").path("words").size()).isGreaterThan(40_000);
+      assertThat(p.path("transcript").path("raw").path("words").size()).isEqualTo(count.getAsInt()).isGreaterThan(1_000);
     } finally {
       server.stop(0);
     }
@@ -270,7 +307,7 @@ class AnswerMemoryTest {
         "POST",
         "/v1/audio/speech",
         s -> Answer.generated("ID3", 60_000_000, "").header("Content-Type", "audio/mpeg").withLength());
-    Hog.go.countDown(); // Hog plays no part here
+    Send.thenHog = true; // the answer does not wait for Hog here
     JsonNode p = run(TextToSpeech.class, "text-to-speech", Map.of("model", "gpt-4o-mini-tts"));
     assertThat(p.path("refused").asString())
         .contains("made the speech and sent it, but it is larger than this node keeps")
