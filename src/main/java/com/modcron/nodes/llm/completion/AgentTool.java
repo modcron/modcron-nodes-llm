@@ -25,7 +25,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * An Agent Tool (design-agent.md §2): the start of a tool's flow. An Agent that picked it hands it
+ * An Agent Tool: the start of a tool's flow. An Agent that picked it hands it
  * a whole message per call ({@code Member.call}), its payload the model's arguments, checked here
  * against the parameters; the flow's Tool Result answers the call.
  */

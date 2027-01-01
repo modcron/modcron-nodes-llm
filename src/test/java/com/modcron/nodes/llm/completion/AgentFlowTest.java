@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Agent, Agent Tools and Tool Results in a real engine (Node API 0.10), against a stand-in model
- * server that asks for tools in a scripted order: the worked examples of design-agent.md §1, small.
+ * server that asks for tools in a scripted order, small worked examples.
  */
 class AgentFlowTest {
   static final JsonMapper JSON = JsonMapper.shared();

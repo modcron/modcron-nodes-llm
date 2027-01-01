@@ -37,7 +37,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The Agent (design-agent.md): the model in rounds, with the Agent Tools it may call. Each tool call
+ * The Agent: the model in rounds, with the Agent Tools it may call. Each tool call
  * is handed to its tool's flow and answered by that flow's Tool Result; the results go back to the
  * model until it answers or a bound is reached.
  *

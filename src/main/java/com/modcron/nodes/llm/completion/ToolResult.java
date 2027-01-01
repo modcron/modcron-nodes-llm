@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * Tool Result (design-agent.md §2): the end of an Agent Tool's flow. Answers the call the message
+ * Tool Result: the end of an Agent Tool's flow. Answers the call the message
  * carries ({@code NodeHost.answerCall}), the way HTTP Response answers its request, then sends the
  * message on: by {@code answered}, or by {@code nobody-waiting} when no Agent waits for it any
  * more (it gave up, or the message carries no call).
