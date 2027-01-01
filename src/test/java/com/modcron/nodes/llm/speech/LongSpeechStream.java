@@ -10,7 +10,7 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The long-stream limit test's speech work, run by {@link LimitTest} at 128 MB on the smallest
+ * The long-stream limit test's speech work, run by {@link LimitTest} at 128 MB on a small
  * server: Gemini's streamed speech, 256 MiB of events (192 MiB of pcm), read with event buffers
  * counted in the stream writer's own working memory, the 'audio' stream counted by a node that
  * holds none of it. Every byte arrives and the result (with the bytes) follows the end; never an

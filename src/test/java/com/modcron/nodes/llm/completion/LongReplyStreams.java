@@ -7,8 +7,8 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The long-stream limit test's work, run by {@link LimitTest} in a JVM of its own at 128 MB on the
- * smallest server: LLM Completion with Answer as stream, in a real engine, the 'reply' stream read
+ * The long-stream limit test's work, run by {@link LimitTest} in a JVM of its own at 128 MB on a
+ * small server: LLM Completion with Answer as stream, in a real engine, the 'reply' stream read
  * by a node that counts it and holds none of it.
  *
  * <ol>

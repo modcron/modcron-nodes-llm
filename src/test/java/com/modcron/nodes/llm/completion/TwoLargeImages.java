@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * The limit test's work, run by {@link LimitTest} in a JVM of its own at 128 MB on the smallest
+ * The limit test's work, run by {@link LimitTest} in a JVM of its own at 128 MB on a small
  * server's working memory: two calls at once, each with a 12 MiB image (16.8 MB of base64 in its
  * request), against a stand-in that answers at once. Each must be answered, or refused in words
  * with nothing sent; never a wait for the time limit, never an exit. Exits 0 when so, 1 otherwise.

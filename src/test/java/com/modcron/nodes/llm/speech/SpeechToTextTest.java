@@ -280,7 +280,7 @@ class SpeechToTextTest {
     // the bound: at 16 kbit/s a 24 MB recording is 12 000 s; 40 bytes a second of text
     long bound = SpeechToText.answerBound(24_000_000, SpeechToText.TEXT_PER_SECOND);
     assertThat(bound).isEqualTo(12_000L * 40 + 16 * 1024);
-    assertThat(SpeechToText.toRead(bound)).isLessThan(16L << 20); // fits the smallest server's share
+    assertThat(SpeechToText.toRead(bound)).isLessThan(16L << 20); // fits a small server's share
     assertThat(SpeechToText.toRead(SpeechToText.answerBound(24_000_000, SpeechToText.WORDS_PER_SECOND)))
         .isGreaterThan(16L << 20); // timestamped: refused before sending there
   }

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The limit test's work, run by {@link LimitTest} in a JVM of its own at 128 MB, the smallest
+ * The limit test's work, run by {@link LimitTest} in a JVM of its own at 128 MB, a small
  * server, in a real engine with working memory sized as a server sizes it: two at once, Speech to
  * Text uploading a 24 MB recording (just under OpenAI's 25 MB) and Text to Speech reading 20 MiB of
  * audio (over the 16 MiB share), with the defaults (the recording is dropped once transcribed).

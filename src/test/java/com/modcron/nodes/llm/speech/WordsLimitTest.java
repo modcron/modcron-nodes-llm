@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * The words-to-get-right limit test: on the smallest server (a 128 MB heap), two Speech to Text
+ * The words-to-get-right limit test: on a small server (a 128 MB heap), two Speech to Text
  * nodes at once with the most words ElevenLabs takes and with a million characters of words and a
  * long prompt for a model that has them in the prompt, end in transcripts or refusals in words,
  * never an exit.
