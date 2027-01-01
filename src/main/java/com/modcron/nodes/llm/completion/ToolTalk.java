@@ -87,7 +87,7 @@ abstract class ToolTalk {
     return o != null ? new Use(id, name, o, null) : new Use(id, name, null, "The arguments are not a JSON object");
   }
 
-  // ---------------------------------------------------------------- OpenAI chat completions
+  // OpenAI chat completions
 
   static final class OpenAi extends ToolTalk {
     @Override
@@ -161,7 +161,7 @@ abstract class ToolTalk {
     }
   }
 
-  // ---------------------------------------------------------------- Anthropic Messages
+  // Anthropic Messages
 
   static final class Anthropic extends ToolTalk {
     @Override
@@ -224,7 +224,7 @@ abstract class ToolTalk {
     }
   }
 
-  // ---------------------------------------------------------------- Gemini generateContent
+  // Gemini generateContent
 
   static final class Gemini extends ToolTalk {
     @Override
@@ -299,7 +299,7 @@ abstract class ToolTalk {
     }
   }
 
-  // ---------------------------------------------------------------- Bedrock Converse
+  // Bedrock Converse
 
   static final class Bedrock extends ToolTalk {
     @Override

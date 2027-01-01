@@ -64,7 +64,7 @@ class LlmCompletionTest {
     return JSON.readTree(fake.seen().get(i).text());
   }
 
-  // ---------------------------------------------------------------- openai
+  // openai
 
   @Test
   void openAiTakesEachSettingInItsOwnFieldAndOtherParametersLast() {
@@ -123,7 +123,7 @@ class LlmCompletionTest {
     assertThat(b.path("response_format").path("json_schema").path("strict").asBoolean()).isTrue();
   }
 
-  // ---------------------------------------------------------------- anthropic
+  // anthropic
 
   @Test
   void anthropicGetsThinkingEffortAndSchemaAndNoSamplingFields() {
@@ -161,7 +161,7 @@ class LlmCompletionTest {
     }
   }
 
-  // ---------------------------------------------------------------- gemini
+  // gemini
 
   @Test
   void geminiPutsSamplingInGenerationConfigAndCountsThoughts() {
@@ -199,7 +199,7 @@ class LlmCompletionTest {
     assertThat(g.path("candidateCount").asInt()).isEqualTo(1); // merged, the rest kept
   }
 
-  // ---------------------------------------------------------------- bedrock
+  // bedrock
 
   @Test
   void bedrockSignsAndPutsSettingsInInferenceConfig() {
@@ -222,7 +222,7 @@ class LlmCompletionTest {
     assertThat(b.path("messages").get(0).path("content").get(0).path("text").asString()).isEqualTo("Hello ");
   }
 
-  // ---------------------------------------------------------------- attachments
+  // attachments
 
   @Test
   void anImageAttachmentIsSentAsBase64InEachStylesShape() {
@@ -278,7 +278,7 @@ class LlmCompletionTest {
     }
   }
 
-  // ---------------------------------------------------------------- other parameters, errors
+  // other parameters, errors
 
   @Test
   void otherParametersThatAreNotAnObjectAreRefusedInWords() {

@@ -100,7 +100,7 @@ class AgentLoopTest {
         now::get);
   }
 
-  // ---------------------------------------------------------------- the four API styles
+  // the four API styles
 
   @Test
   void openAiOffersTheToolsAndSendsTheCallAndItsResultBack() throws Exception {
@@ -246,7 +246,7 @@ class AgentLoopTest {
     assertTrue(tools.rounds.isEmpty(), "a call that does not fit is never handed over");
   }
 
-  // ---------------------------------------------------------------- bounds and refusals
+  // bounds and refusals
 
   static String openAiCall(String id, String tool, String args) {
     return "{'choices':[{'message':{'role':'assistant','content':null,'tool_calls':[{'id':'" + id
@@ -459,7 +459,7 @@ class AgentLoopTest {
         model.sent.get(1).at("/messages/2/content/17/content").asString().contains("at most 16 tool calls"));
   }
 
-  // ---------------------------------------------------------------- the conversation in the message
+  // the conversation in the message
 
   @Test
   void aConversationGoesOnFromItsMessagesInTheSameStyleAsItCameAndRebuiltInAnother() throws Exception {

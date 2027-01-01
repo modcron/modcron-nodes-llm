@@ -363,7 +363,7 @@ class StreamedSpeechTest {
     return -1;
   }
 
-  // ---------------------------------------------------------------- OpenAI Realtime, streamed
+  // OpenAI Realtime, streamed
 
   @org.junit.jupiter.api.Test
   void realtimeStreamsTheAudioWithAnOpenWavHeaderAndTheResultWithTheMatchFollows() throws Exception {
